@@ -21,7 +21,27 @@ const EMPTY_FORM = {
   phone_number: '',
   graduation_year: '',
   qualifications: '',
-  prn: ''
+  prn: '',
+};
+
+const inputStyle = {
+  width: '100%',
+  padding: '10px 12px',
+  borderRadius: '6px',
+  border: '1px solid #d6dbe5',
+  backgroundColor: '#ffffff',
+  color: '#222222',
+  fontSize: '13px',
+  outline: 'none',
+  boxSizing: 'border-box',
+};
+
+const labelStyle = {
+  display: 'block',
+  fontSize: '12px',
+  color: '#4d5565',
+  marginBottom: '6px',
+  fontWeight: '700',
 };
 
 export default function AdminDashboard() {
@@ -51,7 +71,7 @@ export default function AdminDashboard() {
           email: formData.email,
           department: formData.department,
           phone_number: formData.phone_number,
-          graduation_year: formData.graduation_year
+          graduation_year: formData.graduation_year,
         });
         setSingleMessage(res.data.message);
       } else {
@@ -61,7 +81,7 @@ export default function AdminDashboard() {
           email: formData.email,
           department: formData.department,
           phone_number: formData.phone_number,
-          qualifications: formData.qualifications
+          qualifications: formData.qualifications,
         });
         setSingleMessage(res.data.message);
       }
@@ -94,9 +114,12 @@ export default function AdminDashboard() {
     payload.append('file', bulkFile);
 
     try {
-      const endpoint = bulkRole === 'student' ? '/admin/bulk-upload-students' : '/admin/bulk-upload-faculty';
+      const endpoint =
+        bulkRole === 'student'
+          ? '/admin/bulk-upload-students'
+          : '/admin/bulk-upload-faculty';
       const res = await api.post(endpoint, payload, {
-        headers: { 'Content-Type': 'multipart/form-data' }
+        headers: { 'Content-Type': 'multipart/form-data' },
       });
       setBulkMessage(res.data.message);
       setBulkFile(null);
@@ -110,12 +133,20 @@ export default function AdminDashboard() {
 
   const handleDownloadSample = async () => {
     try {
-      const endpoint = bulkRole === 'student' ? '/admin/sample-student-file' : '/admin/sample-faculty-file';
+      const endpoint =
+        bulkRole === 'student'
+          ? '/admin/sample-student-file'
+          : '/admin/sample-faculty-file';
       const res = await api.get(endpoint, { responseType: 'blob' });
       const url = window.URL.createObjectURL(new Blob([res.data]));
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', bulkRole === 'student' ? 'student_bulk_upload_sample.xlsx' : 'faculty_bulk_upload_sample.xlsx');
+      link.setAttribute(
+        'download',
+        bulkRole === 'student'
+          ? 'student_bulk_upload_sample.xlsx'
+          : 'faculty_bulk_upload_sample.xlsx'
+      );
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -126,141 +157,431 @@ export default function AdminDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 p-8 text-slate-100">
-      <div className="max-w-3xl mx-auto space-y-6">
+    <div
+      style={{
+        minHeight: 'calc(100vh - 60px)',
+        backgroundColor: '#f5f6f8',
+        color: '#222222',
+        padding: '24px 16px 45px',
+        fontFamily: 'Arial, Helvetica, sans-serif',
+      }}
+    >
+      <div style={{ maxWidth: '880px', margin: '0 auto' }}>
+        {/* GOLD TOP STRIP */}
+        <div style={{ height: '5px', backgroundColor: '#f4c400' }} />
 
-        {/* Header & Toggle */}
-        <div className="flex items-center justify-between bg-slate-900 p-6 rounded-xl border border-slate-800">
-          <h1 className="text-2xl font-bold text-blue-400">Data Management</h1>
-          <div className="flex bg-slate-800 p-1 rounded-lg">
+        {/* NAVY HEADER CARD */}
+        <div
+          style={{
+            backgroundColor: '#202f68',
+            padding: '22px 24px',
+            color: '#ffffff',
+            boxShadow: '0 3px 10px rgba(0,0,0,0.08)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '14px',
+          }}
+        >
+          <div>
+            <div
+              style={{
+                fontSize: '11px',
+                color: '#f4c400',
+                fontWeight: '700',
+                letterSpacing: '1px',
+                textTransform: 'uppercase',
+                marginBottom: '5px',
+              }}
+            >
+              AlumniBridge
+            </div>
+            <h1 style={{ margin: 0, fontSize: '26px', fontWeight: '700' }}>
+              Data Management
+            </h1>
+            <p style={{ margin: '6px 0 0', fontSize: '13px', color: '#d8deee' }}>
+              Add student and faculty records individually or upload Excel sheets in bulk.
+            </p>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              backgroundColor: '#16214b',
+              padding: '4px',
+              borderRadius: '6px',
+              gap: '4px',
+            }}
+          >
             <button
-              onClick={() => setUploadMode('single')}
-              className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${uploadMode === 'single' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}`}
+              type="button"
+              onClick={() => {
+                setUploadMode('single');
+                setSingleError('');
+                setSingleMessage('');
+              }}
+              style={{
+                padding: '8px 16px',
+                borderRadius: '4px',
+                border: 'none',
+                fontSize: '13px',
+                fontWeight: '700',
+                cursor: 'pointer',
+                backgroundColor: uploadMode === 'single' ? '#f4c400' : 'transparent',
+                color: uploadMode === 'single' ? '#202f68' : '#d8deee',
+              }}
             >
               Single Entry
             </button>
             <button
-              onClick={() => setUploadMode('bulk')}
-              className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${uploadMode === 'bulk' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}`}
+              type="button"
+              onClick={() => {
+                setUploadMode('bulk');
+                setBulkError('');
+                setBulkMessage('');
+              }}
+              style={{
+                padding: '8px 16px',
+                borderRadius: '4px',
+                border: 'none',
+                fontSize: '13px',
+                fontWeight: '700',
+                cursor: 'pointer',
+                backgroundColor: uploadMode === 'bulk' ? '#f4c400' : 'transparent',
+                color: uploadMode === 'bulk' ? '#202f68' : '#d8deee',
+              }}
             >
               Bulk Upload
             </button>
           </div>
         </div>
 
-        {/* Dynamic Form Area */}
-        <div className="bg-slate-900 p-6 rounded-xl border border-slate-800">
-
+        {/* FORM CARD */}
+        <div
+          style={{
+            marginTop: '20px',
+            backgroundColor: '#ffffff',
+            border: '1px solid #dfe3ea',
+            borderTop: '4px solid #202f68',
+            borderRadius: '6px',
+            padding: '22px',
+            boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
+          }}
+        >
           {uploadMode === 'single' ? (
-            <form onSubmit={handleSingleSubmit} className="space-y-4">
-              <h2 className="text-lg font-semibold mb-4">Add Single Record</h2>
+            <form onSubmit={handleSingleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <h2 style={{ margin: 0, fontSize: '18px', color: '#202f68' }}>
+                Add Single Record
+              </h2>
 
-              {singleMessage && <div className="mb-2 p-3 bg-green-900/50 text-green-400 rounded text-sm">{singleMessage}</div>}
-              {singleError && <div className="mb-2 p-3 bg-red-900/50 text-red-400 rounded text-sm">{singleError}</div>}
-
-              <div className="grid grid-cols-2 gap-4">
-                <input
-                  type="text" name="full_name" placeholder="Full Name" value={formData.full_name} onChange={handleFormChange}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 outline-none focus:border-blue-500" required
-                />
-                <input
-                  type="email" name="email" placeholder="Email Address" value={formData.email} onChange={handleFormChange}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 outline-none focus:border-blue-500" required
-                />
-                <select
-                  name="role" value={formData.role} onChange={handleFormChange}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 outline-none focus:border-blue-500"
+              {singleMessage && (
+                <div
+                  role="status"
+                  style={{
+                    padding: '12px 14px',
+                    backgroundColor: '#edf8ef',
+                    border: '1px solid #b9dfbf',
+                    color: '#216b39',
+                    borderRadius: '5px',
+                    fontSize: '13px',
+                  }}
                 >
-                  <option value="student">Student</option>
-                  <option value="faculty">Faculty</option>
-                </select>
-                <select
-                  name="department" value={formData.department} onChange={handleFormChange}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 outline-none focus:border-blue-500"
-                >
-                  {DEPARTMENTS.map(d => <option key={d.code} value={d.code}>{d.code}</option>)}
-                </select>
+                  ✓ {singleMessage}
+                </div>
+              )}
 
-                <input
-                  type="text" name="phone_number" placeholder="Phone Number" value={formData.phone_number} onChange={handleFormChange}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 outline-none focus:border-blue-500" required
-                />
+              {singleError && (
+                <div
+                  role="alert"
+                  style={{
+                    padding: '12px 14px',
+                    backgroundColor: '#fff1f1',
+                    border: '1px solid #efcaca',
+                    color: '#b42318',
+                    borderRadius: '5px',
+                    fontSize: '13px',
+                  }}
+                >
+                  {singleError}
+                </div>
+              )}
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                  gap: '14px',
+                }}
+              >
+                <div>
+                  <label style={labelStyle}>Full Name *</label>
+                  <input
+                    type="text"
+                    name="full_name"
+                    placeholder="Full Name"
+                    value={formData.full_name}
+                    onChange={handleFormChange}
+                    style={inputStyle}
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label style={labelStyle}>Email Address *</label>
+                  <input
+                    type="email"
+                    name="email"
+                    placeholder="Email Address"
+                    value={formData.email}
+                    onChange={handleFormChange}
+                    style={inputStyle}
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label style={labelStyle}>Role *</label>
+                  <select
+                    name="role"
+                    value={formData.role}
+                    onChange={handleFormChange}
+                    style={{ ...inputStyle, cursor: 'pointer' }}
+                  >
+                    <option value="student">Student</option>
+                    <option value="faculty">Faculty</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label style={labelStyle}>Department *</label>
+                  <select
+                    name="department"
+                    value={formData.department}
+                    onChange={handleFormChange}
+                    style={{ ...inputStyle, cursor: 'pointer' }}
+                  >
+                    {DEPARTMENTS.map((d) => (
+                      <option key={d.code} value={d.code}>
+                        {d.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label style={labelStyle}>Phone Number *</label>
+                  <input
+                    type="text"
+                    name="phone_number"
+                    placeholder="Phone Number"
+                    value={formData.phone_number}
+                    onChange={handleFormChange}
+                    style={inputStyle}
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label style={labelStyle}>
+                    {formData.role === 'student' ? 'Student PRN *' : 'Faculty PRN *'}
+                  </label>
+                  <input
+                    type="text"
+                    name="prn"
+                    placeholder={formData.role === 'student' ? 'Student PRN' : 'Faculty PRN'}
+                    value={formData.prn}
+                    onChange={handleFormChange}
+                    style={inputStyle}
+                    required
+                  />
+                </div>
 
                 {formData.role === 'student' ? (
-                  <>
+                  <div>
+                    <label style={labelStyle}>Graduation Year *</label>
                     <input
-                      type="text" name="prn" placeholder="Student PRN" value={formData.prn} onChange={handleFormChange}
-                      className="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 outline-none focus:border-blue-500" required
+                      type="number"
+                      name="graduation_year"
+                      placeholder="e.g. 2028"
+                      value={formData.graduation_year}
+                      onChange={handleFormChange}
+                      style={inputStyle}
+                      required
                     />
-                    <input
-                      type="number" name="graduation_year" placeholder="Graduation Year (e.g. 2028)" value={formData.graduation_year} onChange={handleFormChange}
-                      className="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 outline-none focus:border-blue-500" required
-                    />
-                  </>
+                  </div>
                 ) : (
-                  <>
+                  <div>
+                    <label style={labelStyle}>Qualifications *</label>
                     <input
-                      type="text" name="prn" placeholder="Faculty PRN" value={formData.prn} onChange={handleFormChange}
-                      className="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 outline-none focus:border-blue-500" required
+                      type="text"
+                      name="qualifications"
+                      placeholder="e.g. M.Tech, PhD"
+                      value={formData.qualifications}
+                      onChange={handleFormChange}
+                      style={inputStyle}
+                      required
                     />
-                    <input
-                      type="text" name="qualifications" placeholder="Qualifications" value={formData.qualifications} onChange={handleFormChange}
-                      className="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 outline-none focus:border-blue-500 col-span-2" required
-                    />
-                  </>
+                  </div>
                 )}
               </div>
 
-              <p className="text-xs text-slate-500">
+              <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#697386' }}>
                 Login username and initial password are both set to the PRN entered above.
               </p>
 
-              <button type="submit" disabled={singleSubmitting} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg transition-all mt-4 disabled:opacity-50">
+              <button
+                type="submit"
+                disabled={singleSubmitting}
+                style={{
+                  marginTop: '6px',
+                  width: '100%',
+                  padding: '12px',
+                  backgroundColor: '#202f68',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '5px',
+                  fontSize: '14px',
+                  fontWeight: '700',
+                  cursor: singleSubmitting ? 'not-allowed' : 'pointer',
+                  opacity: singleSubmitting ? 0.6 : 1,
+                }}
+              >
                 {singleSubmitting ? 'Saving...' : 'Save Record'}
               </button>
             </form>
           ) : (
-            <form onSubmit={handleBulkSubmit} className="space-y-4 text-center py-8">
-              <h2 className="text-lg font-semibold mb-2">Bulk Upload</h2>
+            <form
+              onSubmit={handleBulkSubmit}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '14px',
+                padding: '16px 8px',
+                textAlign: 'center',
+              }}
+            >
+              <h2 style={{ margin: 0, fontSize: '18px', color: '#202f68' }}>
+                Bulk Upload
+              </h2>
 
-              {bulkMessage && <div className="mb-2 p-3 bg-green-900/50 text-green-400 rounded text-sm max-w-sm mx-auto">{bulkMessage}</div>}
-              {bulkError && <div className="mb-2 p-3 bg-red-900/50 text-red-400 rounded text-sm max-w-sm mx-auto">{bulkError}</div>}
+              {bulkMessage && (
+                <div
+                  role="status"
+                  style={{
+                    width: '100%',
+                    maxWidth: '460px',
+                    padding: '12px 14px',
+                    backgroundColor: '#edf8ef',
+                    border: '1px solid #b9dfbf',
+                    color: '#216b39',
+                    borderRadius: '5px',
+                    fontSize: '13px',
+                  }}
+                >
+                  ✓ {bulkMessage}
+                </div>
+              )}
 
-              <div className="flex justify-center bg-slate-800 p-1 rounded-lg max-w-xs mx-auto mb-4">
+              {bulkError && (
+                <div
+                  role="alert"
+                  style={{
+                    width: '100%',
+                    maxWidth: '460px',
+                    padding: '12px 14px',
+                    backgroundColor: '#fff1f1',
+                    border: '1px solid #efcaca',
+                    color: '#b42318',
+                    borderRadius: '5px',
+                    fontSize: '13px',
+                  }}
+                >
+                  {bulkError}
+                </div>
+              )}
+
+              <div
+                style={{
+                  display: 'flex',
+                  backgroundColor: '#edf1f8',
+                  padding: '4px',
+                  borderRadius: '6px',
+                  gap: '4px',
+                }}
+              >
                 <button
                   type="button"
                   onClick={() => setBulkRole('student')}
-                  className={`flex-1 px-4 py-2 rounded-md text-sm font-medium transition-all ${bulkRole === 'student' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                  style={{
+                    padding: '8px 18px',
+                    borderRadius: '4px',
+                    border: 'none',
+                    fontSize: '13px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                    backgroundColor: bulkRole === 'student' ? '#202f68' : 'transparent',
+                    color: bulkRole === 'student' ? '#ffffff' : '#4d5565',
+                  }}
                 >
                   Students
                 </button>
                 <button
                   type="button"
                   onClick={() => setBulkRole('faculty')}
-                  className={`flex-1 px-4 py-2 rounded-md text-sm font-medium transition-all ${bulkRole === 'faculty' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                  style={{
+                    padding: '8px 18px',
+                    borderRadius: '4px',
+                    border: 'none',
+                    fontSize: '13px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                    backgroundColor: bulkRole === 'faculty' ? '#202f68' : 'transparent',
+                    color: bulkRole === 'faculty' ? '#ffffff' : '#4d5565',
+                  }}
                 >
                   Faculty
                 </button>
               </div>
 
-              {bulkRole === 'student' ? (
-                <div className="text-sm text-slate-400 mb-4 max-w-sm mx-auto">
-                  <p className="mb-1">Upload an Excel (.xlsx) file with these column headers:</p>
-                  <p className="text-slate-300 font-mono text-xs">Full Name, PRN, Department, Graduation Year, Phone No., College email</p>
-                  <p className="mt-1 text-xs text-slate-500">Login password is set to each student's PRN.</p>
+              <div style={{ maxWidth: '520px', fontSize: '13px', color: '#5e6777', lineHeight: 1.55 }}>
+                <p style={{ margin: '0 0 6px' }}>
+                  Upload an Excel (.xlsx) file with these column headers:
+                </p>
+                <div
+                  style={{
+                    backgroundColor: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '5px',
+                    padding: '8px 12px',
+                    fontFamily: 'monospace',
+                    fontSize: '12px',
+                    color: '#202f68',
+                    wordBreak: 'break-word',
+                  }}
+                >
+                  {bulkRole === 'student'
+                    ? 'Full Name, PRN, Department, Graduation Year, Phone No., College email'
+                    : 'Full Name, PRN, Department, Email Id, Phone No., Qualifications'}
                 </div>
-              ) : (
-                <div className="text-sm text-slate-400 mb-4 max-w-sm mx-auto">
-                  <p className="mb-1">Upload an Excel (.xlsx) file with these column headers:</p>
-                  <p className="text-slate-300 font-mono text-xs">Full Name, PRN, Department, Email Id, Phone No., Qualifications</p>
-                  <p className="mt-1 text-xs text-slate-500">Login password is set to each faculty member's PRN.</p>
-                </div>
-              )}
+                <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#7b8493' }}>
+                  Login password is set to each {bulkRole === 'student' ? "student's" : 'faculty member\'s'} PRN.
+                </p>
+              </div>
 
               <button
                 type="button"
                 onClick={handleDownloadSample}
-                className="text-xs text-blue-400 hover:text-blue-300 underline mb-6"
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#174a91',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  textDecoration: 'underline',
+                  cursor: 'pointer',
+                }}
               >
                 Download sample {bulkRole === 'student' ? 'Student' : 'Faculty'} file
               </button>
@@ -268,18 +589,43 @@ export default function AdminDashboard() {
               <input
                 type="file"
                 accept=".xlsx"
-                onChange={(e) => setBulkFile(e.target.files[0])}
-                className="block w-full max-w-sm mx-auto text-sm text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-600/20 file:text-blue-400 hover:file:bg-blue-600/30"
+                onChange={(e) => setBulkFile(e.target.files[0] || null)}
+                style={{
+                  width: '100%',
+                  maxWidth: '380px',
+                  padding: '8px',
+                  border: '1px solid #d6dbe5',
+                  borderRadius: '6px',
+                  backgroundColor: '#f8fafc',
+                  fontSize: '12px',
+                  color: '#334155',
+                  boxSizing: 'border-box',
+                }}
                 required
               />
 
-              <button type="submit" disabled={bulkSubmitting} className="w-full max-w-sm mx-auto block bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg transition-all mt-6 disabled:opacity-50">
+              <button
+                type="submit"
+                disabled={bulkSubmitting}
+                style={{
+                  width: '100%',
+                  maxWidth: '380px',
+                  padding: '12px',
+                  backgroundColor: '#55b957',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '5px',
+                  fontSize: '14px',
+                  fontWeight: '700',
+                  cursor: bulkSubmitting ? 'not-allowed' : 'pointer',
+                  opacity: bulkSubmitting ? 0.6 : 1,
+                }}
+              >
                 {bulkSubmitting ? 'Uploading...' : 'Upload File'}
               </button>
             </form>
           )}
         </div>
-
       </div>
     </div>
   );

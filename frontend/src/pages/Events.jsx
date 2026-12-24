@@ -1,234 +1,765 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import api from '../api';
 
-// TOGGLE THIS FLAG:
-// 'true' = Standalone frontend using mock data
-// 'false' = Live mode connected to your backend team's Express server
-const USE_MOCK_DATA = true; 
-const API_BASE_URL = 'http://localhost:5000/api/events';
+const DEPARTMENTS = [
+  { code: 'CSE', label: 'CSE – Computer Science and Engineering' },
+  { code: 'CSIT', label: 'CSIT – Computer Science and Information Technology' },
+  { code: 'CSE (AI & ML)', label: 'CSE (AI & ML) – Computer Science and Engineering (AI & ML)' },
+  { code: 'E&TC', label: 'E&TC – Electronics and Telecommunication Engineering' },
+  { code: 'Mechanical', label: 'Mechanical – Mechanical Engineering' },
+  { code: 'Mechatronics', label: 'Mechatronics – Mechatronics Engineering' },
+  { code: 'Electrical', label: 'Electrical – Electrical Engineering' },
+  { code: 'Robotics', label: 'Robotics – Robotics and Automation Engineering' },
+  { code: 'Civil', label: 'Civil – Civil Engineering' },
+];
+
+const OFFICIAL_EVENT_TYPES = [
+  'General',
+  'Webinar',
+  'Reunion',
+  'Workshop',
+  'Networking',
+  'Placement Drive',
+];
+
+const ALUMNI_POST_TYPES = ['Job', 'Internship'];
+
+const EMPTY_POST_FORM = {
+  title: '',
+  description: '',
+  event_date: '',
+  location: '',
+  event_type: 'Reunion',
+  apply_link: '',
+  target_role: 'All',
+  target_department: '',
+  target_year: '',
+  target_location: '',
+  target_job_field: '',
+};
+
+const inputStyle = {
+  width: '100%',
+  boxSizing: 'border-box',
+  padding: '8px 10px',
+  borderRadius: '4px',
+  border: '1px solid #cbd1dc',
+  backgroundColor: '#ffffff',
+  color: '#172033',
+  fontSize: '12.5px',
+  outline: 'none',
+};
+
+const labelStyle = {
+  display: 'block',
+  fontSize: '11.5px',
+  fontWeight: '700',
+  color: '#475569',
+  marginBottom: '4px',
+};
 
 export default function Events() {
-  const [events, setEvents] = useState([
-    {
-      event_id: 1,
-      title: 'Annual Alumni Meetup 2026',
-      description: 'Connect with fellow alumni and network across industries.',
-      event_date: '2026-09-15',
-      location: 'Main Campus Auditorium',
-      event_type: 'Reunion',
-      posted_by_role: 'Admin',
-      posted_by_name: 'System Administrator'
-    },
-    {
-      event_id: 2,
-      title: 'Web Development Workshop',
-      description: 'Learn modern React and Node.js best practices.',
-      event_date: '2026-10-05',
-      location: 'Online - Zoom',
-      event_type: 'Workshop',
-      posted_by_role: 'Alumni',
-      posted_by_name: 'Jane Doe'
+  const currentUser = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('user') || '{}');
+    } catch {
+      return {};
     }
-  ]);
+  })();
 
-  const [loading, setLoading] = useState(false);
+  const role = currentUser.role || 'Student';
+  const isAdmin = role === 'Main Admin' || role === 'Department Admin';
+  const isAlumni = role === 'Alumni';
+  const canPost = isAdmin || isAlumni;
+
+  const [events, setEvents] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [statusMessage, setStatusMessage] = useState('');
+  const [activeTab, setActiveTab] = useState('all'); // 'all' | 'events' | 'jobs'
 
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    event_date: '',
-    location: '',
-    event_type: 'General'
+  const [showModal, setShowModal] = useState(false);
+  const [postForm, setPostForm] = useState({
+    ...EMPTY_POST_FORM,
+    event_type: isAlumni ? 'Job' : 'Reunion',
   });
-  const [formSuccess, setFormSuccess] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
 
-  const currentUser = {
-    role: localStorage.getItem('userRole') || 'Faculty', 
-    id: localStorage.getItem('userId') || 1,
-    name: localStorage.getItem('userName') || 'John Doe'
-  };
-
-  const canCreateEvent = currentUser.role === 'Admin' || currentUser.role === 'Alumni';
-
-  useEffect(() => {
-    if (!USE_MOCK_DATA) {
-      fetchEventsFromBackend();
-    }
-  }, []);
-
-  const fetchEventsFromBackend = async () => {
+  const fetchEvents = useCallback(async () => {
     setLoading(true);
+    setError('');
     try {
-      const response = await fetch(API_BASE_URL);
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Failed to fetch events');
-      setEvents(result.data);
+      const res = await api.get('/events');
+      setEvents(res.data.data || []);
     } catch (err) {
-      setError(err.message);
+      setError(err.response?.data?.error || 'Failed to load events.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
+  useEffect(() => {
+    fetchEvents();
+  }, [fetchEvents]);
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    setFormSuccess('');
+  const openPostModal = () => {
     setFormError('');
+    setPostForm({
+      ...EMPTY_POST_FORM,
+      event_type: isAlumni ? 'Job' : 'Reunion',
+    });
+    setShowModal(true);
+  };
 
-    if (!canCreateEvent) {
-      setFormError('Unauthorized: Students and Faculty are not permitted to post events.');
-      return;
+  const handlePostChange = (e) => {
+    const { name, value } = e.target;
+    setPostForm(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleCreatePost = async (e) => {
+    e.preventDefault();
+    setFormError('');
+    setStatusMessage('');
+    setSubmitting(true);
+
+    try {
+      const res = await api.post('/events', postForm);
+      setShowModal(false);
+      setStatusMessage(res.data.message || 'Posted successfully!');
+      await fetchEvents();
+      setTimeout(() => setStatusMessage(''), 3500);
+    } catch (err) {
+      setFormError(err.response?.data?.error || 'Failed to create post.');
+    } finally {
+      setSubmitting(false);
     }
+  };
 
-    const newEvent = {
-      event_id: Date.now(),
-      ...formData,
-      description: formData.description || 'N/A',
-      posted_by_role: currentUser.role,
-      posted_by_name: currentUser.name
-    };
-    setEvents([newEvent, ...events]);
-    setFormSuccess('Event posted successfully!');
-    setFormData({ title: '', description: '', event_date: '', location: '', event_type: 'General' });
+  const handleDeleteEvent = async (eventId) => {
+    setError('');
+    setStatusMessage('');
+    try {
+      const res = await api.delete(`/events/${eventId}`);
+      setStatusMessage(res.data.message || 'Post deleted.');
+      setEvents(prev => prev.filter(ev => ev.event_id !== eventId));
+      setTimeout(() => setStatusMessage(''), 3000);
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to delete post.');
+    }
+  };
+
+  const eventItems = events.filter(
+    ev => !ALUMNI_POST_TYPES.includes(ev.event_type)
+  );
+  const jobItems = events.filter(
+    ev => ALUMNI_POST_TYPES.includes(ev.event_type)
+  );
+
+  const visibleItems =
+    activeTab === 'events'
+      ? eventItems
+      : activeTab === 'jobs'
+      ? jobItems
+      : events;
+
+  const formatDate = (dateStr) => {
+    if (!dateStr) return '';
+    const d = new Date(`${dateStr}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return dateStr;
+    return d.toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  };
+
+  const formatAudience = (ev) => {
+    const parts = [];
+    if (ev.target_role && ev.target_role !== 'All') {
+      parts.push(ev.target_role);
+    } else {
+      parts.push('All Roles');
+    }
+    if (ev.target_department) parts.push(`Dept: ${ev.target_department}`);
+    if (ev.target_year) parts.push(`Batch: ${ev.target_year}`);
+    if (ev.target_location) parts.push(`City: ${ev.target_location}`);
+    if (ev.target_job_field) parts.push(`Field: ${ev.target_job_field}`);
+    return parts.join(' • ');
   };
 
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#f4f6f9', padding: '30px 20px', fontFamily: 'sans-serif' }}>
-      <div style={{ maxWidth: '800px', margin: '0 auto' }}>
-        
-        {/* Simple Top Bar */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '25px', background: '#fff', padding: '15px 20px', borderRadius: '8px', border: '1px solid #ddd' }}>
-          <h2 style={{ margin: 0, color: '#333' }}>Events Hub</h2>
-          <span style={{ fontSize: '13px', background: '#e9ecef', padding: '6px 12px', borderRadius: '20px', color: '#495057' }}>
-            Logged in as: <strong>{currentUser.role}</strong>
-          </span>
+    <div
+      style={{
+        minHeight: 'calc(100vh - 56px)',
+        backgroundColor: '#f5f6f8',
+        color: '#172033',
+        padding: '14px 16px 28px',
+        fontFamily: 'Arial, Helvetica, sans-serif',
+      }}
+    >
+      <div style={{ maxWidth: '1120px', margin: '0 auto' }}>
+        {/* TOP GOLD BAR + COMPACT NAVY HEADER */}
+        <div style={{ height: '4px', backgroundColor: '#f4c400' }} />
+        <div
+          style={{
+            backgroundColor: '#202f68',
+            color: '#ffffff',
+            padding: '16px 20px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '12px',
+            flexWrap: 'wrap',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
+          }}
+        >
+          <div>
+            <h1 style={{ margin: 0, fontSize: '23px', fontWeight: '800' }}>
+              Events &amp; Opportunities
+            </h1>
+            <p style={{ margin: '3px 0 0', fontSize: '12.5px', color: '#dbe3f5' }}>
+              Official institute events and job / internship opportunities shared by alumni.
+            </p>
+          </div>
+
+          {canPost && (
+            <button
+              type="button"
+              onClick={openPostModal}
+              style={{
+                backgroundColor: '#f4c400',
+                color: '#172033',
+                border: 'none',
+                borderRadius: '4px',
+                padding: '8px 14px',
+                fontSize: '12.5px',
+                fontWeight: '700',
+                cursor: 'pointer',
+              }}
+            >
+              + Post Event
+            </button>
+          )}
         </div>
 
-        {/* CREATE EVENT FORM */}
-        {canCreateEvent ? (
-          <div style={{ background: '#ffffff', border: '1px solid #ddd', padding: '25px', borderRadius: '8px', marginBottom: '30px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>
-            <h3 style={{ marginTop: 0, marginBottom: '15px' }}>Post a New Event</h3>
-            {formSuccess && <p style={{ color: 'green', fontWeight: 'bold' }}>{formSuccess}</p>}
-            {formError && <p style={{ color: 'red', fontWeight: 'bold' }}>{formError}</p>}
+        {/* ALERTS */}
+        {statusMessage && (
+          <div
+            style={{
+              marginTop: '10px',
+              padding: '9px 13px',
+              backgroundColor: '#eef9f0',
+              border: '1px solid #b8dfbf',
+              color: '#216b39',
+              borderRadius: '4px',
+              fontSize: '12.5px',
+              fontWeight: '600',
+            }}
+          >
+            ✓ {statusMessage}
+          </div>
+        )}
 
-            <form onSubmit={handleSubmit}>
-              <div style={{ marginBottom: '15px' }}>
-                <label style={{ display: 'block', fontWeight: '500', marginBottom: '5px' }}>Event Title*: </label>
+        {error && (
+          <div
+            style={{
+              marginTop: '10px',
+              padding: '9px 13px',
+              backgroundColor: '#fff1f1',
+              border: '1px solid #efcaca',
+              color: '#b42318',
+              borderRadius: '4px',
+              fontSize: '12.5px',
+              fontWeight: '600',
+            }}
+          >
+            {error}
+          </div>
+        )}
+
+        {/* COMPACT FILTER TABS */}
+        <div
+          style={{
+            marginTop: '12px',
+            backgroundColor: '#ffffff',
+            border: '1px solid #dfe3ea',
+            borderRadius: '5px',
+            padding: '0 14px',
+            display: 'flex',
+            gap: '20px',
+            alignItems: 'center',
+            overflowX: 'auto',
+          }}
+        >
+          {[
+            { id: 'all', label: `All (${events.length})` },
+            { id: 'events', label: `Events (${eventItems.length})` },
+            { id: 'jobs', label: `Jobs & Internships (${jobItems.length})` },
+          ].map(tab => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  borderBottom: active ? '2.5px solid #f4c400' : '2.5px solid transparent',
+                  padding: '9px 2px',
+                  fontSize: '12.5px',
+                  fontWeight: active ? '700' : '600',
+                  color: active ? '#172033' : '#64748b',
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* LIST AREA */}
+        <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          {loading ? (
+            <div
+              style={{
+                backgroundColor: '#ffffff',
+                border: '1px solid #dfe3ea',
+                borderRadius: '5px',
+                padding: '24px',
+                textAlign: 'center',
+                fontSize: '13px',
+                color: '#64748b',
+              }}
+            >
+              Loading events &amp; opportunities...
+            </div>
+          ) : visibleItems.length === 0 ? (
+            <div
+              style={{
+                backgroundColor: '#ffffff',
+                border: '1px solid #dfe3ea',
+                borderRadius: '5px',
+                padding: '24px',
+                textAlign: 'center',
+                fontSize: '13px',
+                color: '#64748b',
+              }}
+            >
+              No upcoming posts in this category.
+            </div>
+          ) : (
+            visibleItems.map(ev => (
+              <div
+                key={ev.event_id}
+                style={{
+                  backgroundColor: '#ffffff',
+                  border: '1px solid #dfe3ea',
+                  borderRadius: '5px',
+                  padding: '12px 16px',
+                  boxShadow: '0 1px 4px rgba(0,0,0,0.03)',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    gap: '10px',
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <h2
+                      style={{
+                        margin: 0,
+                        fontSize: '16px',
+                        fontWeight: '700',
+                        color: '#202f68',
+                      }}
+                    >
+                      {ev.title}
+                    </h2>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: '14px',
+                        marginTop: '5px',
+                        fontSize: '12px',
+                        color: '#475569',
+                      }}
+                    >
+                      <span>📅 {formatDate(ev.event_date)}</span>
+                      <span>📍 {ev.location}</span>
+                    </div>
+
+                    <div
+                      style={{
+                        marginTop: '4px',
+                        fontSize: '11.5px',
+                        fontWeight: '700',
+                        color: '#1d5ca8',
+                      }}
+                    >
+                      Audience: {formatAudience(ev)}
+                    </div>
+
+                    {ev.description && (
+                      <p
+                        style={{
+                          margin: '6px 0 0',
+                          fontSize: '12.5px',
+                          color: '#334155',
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        {ev.description}
+                      </p>
+                    )}
+
+                    {ev.apply_link && (
+                      <div style={{ marginTop: '6px' }}>
+                        <a
+                          href={ev.apply_link}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{
+                            fontSize: '12px',
+                            fontWeight: '700',
+                            color: '#1d5ca8',
+                            textDecoration: 'none',
+                          }}
+                        >
+                          Apply / View Link →
+                        </a>
+                      </div>
+                    )}
+                  </div>
+
+                  <span
+                    style={{
+                      flexShrink: 0,
+                      backgroundColor: '#f1f5f9',
+                      color: '#334155',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: '4px',
+                      padding: '3px 9px',
+                      fontSize: '11px',
+                      fontWeight: '700',
+                    }}
+                  >
+                    {ev.event_type}
+                  </span>
+                </div>
+
+                <div
+                  style={{
+                    marginTop: '10px',
+                    paddingTop: '8px',
+                    borderTop: '1px solid #f1f5f9',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '10px',
+                  }}
+                >
+                  <span style={{ fontSize: '11.5px', color: '#64748b' }}>
+                    Posted by <strong style={{ color: '#334155' }}>{ev.posted_by_name}</strong> ·{' '}
+                    {ev.posted_by_role}
+                  </span>
+
+                  {ev.can_delete && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteEvent(ev.event_id)}
+                      style={{
+                        backgroundColor: '#fff5f5',
+                        color: '#c62828',
+                        border: '1px solid #f5c2c7',
+                        borderRadius: '4px',
+                        padding: '4px 10px',
+                        fontSize: '11.5px',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Delete
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
+      {/* CREATE EVENT / OPENING MODAL */}
+      {showModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.65)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 1000,
+            padding: '14px',
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowModal(false);
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: '#ffffff',
+              width: '100%',
+              maxWidth: '520px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              borderRadius: '6px',
+              borderTop: '4px solid #f4c400',
+              padding: '18px',
+              boxShadow: '0 16px 40px rgba(0,0,0,0.25)',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: '12px',
+              }}
+            >
+              <h2 style={{ margin: 0, fontSize: '17px', color: '#202f68' }}>
+                {isAlumni ? 'Post Job / Internship' : 'Post Event'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowModal(false)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  fontSize: '16px',
+                  cursor: 'pointer',
+                  color: '#64748b',
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {formError && (
+              <div
+                style={{
+                  marginBottom: '10px',
+                  padding: '8px 10px',
+                  backgroundColor: '#fff1f1',
+                  border: '1px solid #efcaca',
+                  color: '#b42318',
+                  borderRadius: '4px',
+                  fontSize: '12px',
+                }}
+              >
+                {formError}
+              </div>
+            )}
+
+            <form onSubmit={handleCreatePost} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div>
+                <label style={labelStyle}>Title *</label>
                 <input
                   type="text"
                   name="title"
-                  value={formData.title}
-                  onChange={handleChange}
+                  value={postForm.title}
+                  onChange={handlePostChange}
+                  style={inputStyle}
                   required
-                  style={{ width: '100%', padding: '10px', borderRadius: '4px', border: '1px solid #ccc', boxSizing: 'border-box' }}
                 />
               </div>
 
-              <div style={{ marginBottom: '15px' }}>
-                <label style={{ display: 'block', fontWeight: '500', marginBottom: '5px' }}>Description: </label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div>
+                  <label style={labelStyle}>Date *</label>
+                  <input
+                    type="date"
+                    name="event_date"
+                    value={postForm.event_date}
+                    onChange={handlePostChange}
+                    style={inputStyle}
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label style={labelStyle}>Type *</label>
+                  <select
+                    name="event_type"
+                    value={postForm.event_type}
+                    onChange={handlePostChange}
+                    style={inputStyle}
+                  >
+                    {(isAlumni ? ALUMNI_POST_TYPES : OFFICIAL_EVENT_TYPES).map(t => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div>
+                  <label style={labelStyle}>Location / Venue *</label>
+                  <input
+                    type="text"
+                    name="location"
+                    value={postForm.location}
+                    onChange={handlePostChange}
+                    style={inputStyle}
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label style={labelStyle}>Apply / Registration Link</label>
+                  <input
+                    type="url"
+                    name="apply_link"
+                    placeholder="https://..."
+                    value={postForm.apply_link}
+                    onChange={handlePostChange}
+                    style={inputStyle}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label style={labelStyle}>Description</label>
                 <textarea
                   name="description"
-                  value={formData.description}
-                  onChange={handleChange}
-                  rows="3"
-                  style={{ width: '100%', padding: '10px', borderRadius: '4px', border: '1px solid #ccc', boxSizing: 'border-box' }}
+                  rows={2}
+                  value={postForm.description}
+                  onChange={handlePostChange}
+                  style={{ ...inputStyle, resize: 'vertical' }}
                 />
               </div>
 
-              <div style={{ marginBottom: '15px' }}>
-                <label style={{ display: 'block', fontWeight: '500', marginBottom: '5px' }}>Event Date*: </label>
-                <input
-                  type="date"
-                  name="event_date"
-                  value={formData.event_date}
-                  onChange={handleChange}
-                  required
-                  style={{ width: '100%', padding: '10px', borderRadius: '4px', border: '1px solid #ccc', boxSizing: 'border-box' }}
-                />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div>
+                  <label style={labelStyle}>Target Role</label>
+                  <select
+                    name="target_role"
+                    value={postForm.target_role}
+                    onChange={handlePostChange}
+                    style={inputStyle}
+                  >
+                    <option value="All">All</option>
+                    <option value="Student">Student</option>
+                    <option value="Alumni">Alumni</option>
+                    <option value="Faculty">Faculty</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label style={labelStyle}>Target Department</label>
+                  <select
+                    name="target_department"
+                    value={postForm.target_department}
+                    onChange={handlePostChange}
+                    style={inputStyle}
+                  >
+                    <option value="">All Departments</option>
+                    {DEPARTMENTS.map(d => (
+                      <option key={d.code} value={d.code}>
+                        {d.code}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
-              <div style={{ marginBottom: '15px' }}>
-                <label style={{ display: 'block', fontWeight: '500', marginBottom: '5px' }}>Location*: </label>
-                <input
-                  type="text"
-                  name="location"
-                  value={formData.location}
-                  onChange={handleChange}
-                  required
-                  style={{ width: '100%', padding: '10px', borderRadius: '4px', border: '1px solid #ccc', boxSizing: 'border-box' }}
-                />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
+                <div>
+                  <label style={labelStyle}>Target Batch/Year</label>
+                  <input
+                    type="number"
+                    name="target_year"
+                    placeholder="e.g. 2028"
+                    value={postForm.target_year}
+                    onChange={handlePostChange}
+                    style={inputStyle}
+                  />
+                </div>
+
+                <div>
+                  <label style={labelStyle}>Target City</label>
+                  <input
+                    type="text"
+                    name="target_location"
+                    placeholder="e.g. Pune"
+                    value={postForm.target_location}
+                    onChange={handlePostChange}
+                    style={inputStyle}
+                  />
+                </div>
+
+                <div>
+                  <label style={labelStyle}>Target Job Field</label>
+                  <input
+                    type="text"
+                    name="target_job_field"
+                    placeholder="e.g. IT"
+                    value={postForm.target_job_field}
+                    onChange={handlePostChange}
+                    style={inputStyle}
+                  />
+                </div>
               </div>
 
-              <div style={{ marginBottom: '20px' }}>
-                <label style={{ display: 'block', fontWeight: '500', marginBottom: '5px' }}>Event Type: </label>
-                <select
-                  name="event_type"
-                  value={formData.event_type}
-                  onChange={handleChange}
-                  style={{ width: '100%', padding: '10px', borderRadius: '4px', border: '1px solid #ccc', boxSizing: 'border-box', backgroundColor: '#fff' }}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowModal(false)}
+                  style={{
+                    padding: '8px 14px',
+                    borderRadius: '4px',
+                    border: '1px solid #cbd1dc',
+                    backgroundColor: '#ffffff',
+                    color: '#475569',
+                    fontSize: '12px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                  }}
                 >
-                  <option value="General">General</option>
-                  <option value="Webinar">Webinar</option>
-                  <option value="Reunion">Reunion</option>
-                  <option value="Workshop">Workshop</option>
-                  <option value="Networking">Networking</option>
-                </select>
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  style={{
+                    padding: '8px 16px',
+                    borderRadius: '4px',
+                    border: 'none',
+                    backgroundColor: '#202f68',
+                    color: '#ffffff',
+                    fontSize: '12px',
+                    fontWeight: '700',
+                    cursor: submitting ? 'not-allowed' : 'pointer',
+                    opacity: submitting ? 0.65 : 1,
+                  }}
+                >
+                  {submitting ? 'Posting...' : 'Publish'}
+                </button>
               </div>
-
-              <button type="submit" style={{ padding: '10px 20px', backgroundColor: '#007bff', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
-                Create Event
-              </button>
             </form>
           </div>
-        ) : (
-          <div style={{ padding: '15px 20px', backgroundColor: '#e9ecef', borderRadius: '6px', marginBottom: '25px', border: '1px solid #ced4da' }}>
-            <p style={{ margin: 0, color: '#495057', fontSize: '14px' }}>
-              ℹ️ You are viewing as a <strong>{currentUser.role}</strong>. Event creation is reserved for Admins and Alumni.
-            </p>
-          </div>
-        )}
-
-        {/* EVENT LISTINGS */}
-        <h3 style={{ marginBottom: '15px', color: '#333' }}>Upcoming Events</h3>
-        {loading && <p>Loading events...</p>}
-        {error && <p style={{ color: 'red' }}>{error}</p>}
-
-        {events.length === 0 ? (
-          <div style={{ background: '#fff', padding: '30px', textAlign: 'center', borderRadius: '8px', border: '1px solid #ddd' }}>
-            <p style={{ color: '#666', margin: 0 }}>No upcoming events found.</p>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
-            {events.map((event) => (
-              <div
-                key={event.event_id}
-                style={{
-                  border: '1px solid #ddd',
-                  borderRadius: '8px',
-                  padding: '20px',
-                  backgroundColor: '#fff',
-                  boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
-                }}
-              >
-                <h4 style={{ margin: '0 0 10px 0', color: '#007bff', fontSize: '18px' }}>{event.title}</h4>
-                <p style={{ margin: '4px 0', fontSize: '14px' }}><strong>Type:</strong> {event.event_type}</p>
-                <p style={{ margin: '4px 0', fontSize: '14px' }}><strong>Date:</strong> {event.event_date}</p>
-                <p style={{ margin: '4px 0', fontSize: '14px' }}><strong>Location:</strong> {event.location}</p>
-                <p style={{ margin: '8px 0', fontSize: '14px', color: '#444' }}><strong>Description:</strong> {event.description}</p>
-                <p style={{ margin: '12px 0 0 0', fontSize: '12px', color: '#666', borderTop: '1px solid #eee', paddingTop: '8px' }}>
-                  Posted by: <strong>{event.posted_by_name}</strong> ({event.posted_by_role})
-                </p>
-              </div>
-            ))}
-          </div>
-        )}
-
-      </div>
+        </div>
+      )}
     </div>
   );
 }

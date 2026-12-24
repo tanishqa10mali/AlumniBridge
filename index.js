@@ -4,10 +4,10 @@ const cors = require('cors');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const nodemailer = require('nodemailer');
-const multer = require('multer'); 
-const csv = require('csv-parser'); 
+const multer = require('multer');
+const csv = require('csv-parser');
 const xlsx = require('xlsx');
-const fs = require('fs'); 
+const fs = require('fs');
 
 // --- Helpers for parsing bulk-upload Excel sheets ---
 // Reads a cell by trying several possible header spellings, tolerant of
@@ -77,7 +77,7 @@ db.getConnection((err, connection) => {
 const authenticateToken = (req, res, next) => {
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1];
-    
+
     if (!token) return res.status(401).json({ error: 'Access Denied: No token provided.' });
 
     jwt.verify(token, process.env.JWT_SECRET, (err, user) => {
@@ -91,7 +91,7 @@ const authenticateToken = (req, res, next) => {
 //        EMAIL CONFIGURATION (NODEMAILER)
 // ==========================================
 const transporter = nodemailer.createTransport({
-    service: 'gmail', 
+    service: 'gmail',
     auth: {
         user: process.env.EMAIL_USER,
         pass: process.env.EMAIL_PASS
@@ -109,18 +109,18 @@ app.get('/', (req, res) => {
 
 // 1. Alumni Registration Request (Goes to Pending DB)
 app.post('/api/auth/alumni-request', (req, res) => {
-    
+
     const { fullName, email, batchYear, department } = req.body;
     const query = `
         INSERT INTO pending_alumni_requests 
         (full_name, email, batch_year, department) 
         VALUES (?, ?, ?, ?)
     `;
-    
+
     db.query(query, [fullName, email, batchYear, department], (err, result) => {
         if (err) {
             console.error('Error saving request:', err);
-            if(err.code === 'ER_DUP_ENTRY') {
+            if (err.code === 'ER_DUP_ENTRY') {
                 return res.status(400).json({ error: 'A request with this email already exists.' });
             }
             return res.status(500).json({ error: 'Database error while submitting request.' });
@@ -178,19 +178,19 @@ app.post('/api/admin/reject-alumni/:request_id', authenticateToken, async (req, 
 // 2c. Admin Approves Alumni Request
 app.post('/api/admin/approve-alumni/:request_id', authenticateToken, async (req, res) => {
     const requestId = req.params.request_id;
-    const dbPromise = db.promise(); 
- 
+    const dbPromise = db.promise();
+
     try {
         const [requests] = await dbPromise.query('SELECT * FROM pending_alumni_requests WHERE request_id = ?', [requestId]);
-        
+
         if (requests.length === 0) {
             return res.status(404).json({ error: 'Pending request not found.' });
         }
         const requestData = requests[0];
 
         const firstName = requestData.full_name.split(' ')[0].toLowerCase();
-        const generatedUsername = `${firstName}${requestData.batch_year}`; 
-        const tempPassword = Math.random().toString(36).slice(-5) + "A1!"; 
+        const generatedUsername = `${firstName}${requestData.batch_year}`;
+        const tempPassword = Math.random().toString(36).slice(-5) + "A1!";
 
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(tempPassword, salt);
@@ -201,11 +201,11 @@ app.post('/api/admin/approve-alumni/:request_id', authenticateToken, async (req,
             VALUES (?, ?, ?, ?, ?, ?, true)
         `;
         await dbPromise.query(insertQuery, [
-            requestData.full_name, 
-            requestData.email, 
-            requestData.batch_year, 
-            requestData.department, 
-            generatedUsername, 
+            requestData.full_name,
+            requestData.email,
+            requestData.batch_year,
+            requestData.department,
+            generatedUsername,
             hashedPassword
         ]);
 
@@ -228,7 +228,7 @@ app.post('/api/admin/approve-alumni/:request_id', authenticateToken, async (req,
 
     } catch (error) {
         console.error('Admin Approval Error:', error);
-        if(error.code === 'ER_DUP_ENTRY') {
+        if (error.code === 'ER_DUP_ENTRY') {
             return res.status(400).json({ error: 'An official alumni account with this email or username already exists.' });
         }
         res.status(500).json({ error: 'Internal server error during approval.' });
@@ -248,9 +248,7 @@ app.post('/api/admin/add-student', authenticateToken, async (req, res) => {
     const dbPromise = db.promise();
 
     try {
-        // Password is set to the PRN itself, same as Faculty and bulk upload.
         const defaultPassword = String(prn);
-
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(defaultPassword, salt);
 
@@ -259,19 +257,19 @@ app.post('/api/admin/add-student', authenticateToken, async (req, res) => {
             (prn, full_name, phone_number, department, email, graduation_year, password_hash) 
             VALUES (?, ?, ?, ?, ?, ?, ?)
         `;
-        
+
         await dbPromise.query(insertQuery, [
             prn, full_name, phone_number, department, email, graduation_year, hashedPassword
         ]);
 
-        res.status(201).json({ 
+        res.status(201).json({
             message: 'Student added successfully!',
             default_credentials: { email: email, password: defaultPassword }
         });
 
     } catch (error) {
         console.error('Error adding student:', error);
-        if(error.code === 'ER_DUP_ENTRY') {
+        if (error.code === 'ER_DUP_ENTRY') {
             return res.status(400).json({ error: 'A student with this PRN or Email already exists.' });
         }
         res.status(500).json({ error: 'Internal server error while adding student.' });
@@ -287,9 +285,7 @@ app.post('/api/admin/add-faculty', authenticateToken, async (req, res) => {
     const dbPromise = db.promise();
 
     try {
-        // Password is set to the PRN itself, same as students.
         const defaultPassword = String(prn);
-        
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(defaultPassword, salt);
 
@@ -298,19 +294,19 @@ app.post('/api/admin/add-faculty', authenticateToken, async (req, res) => {
             (prn, full_name, phone_number, department, email, qualifications, password_hash) 
             VALUES (?, ?, ?, ?, ?, ?, ?)
         `;
-        
+
         await dbPromise.query(insertQuery, [
             prn, full_name, phone_number, department, email, qualifications, hashedPassword
         ]);
 
-        res.status(201).json({ 
+        res.status(201).json({
             message: 'Faculty added successfully!',
             default_credentials: { email: email, password: defaultPassword }
         });
 
     } catch (error) {
         console.error('Error adding faculty:', error);
-        if(error.code === 'ER_DUP_ENTRY') {
+        if (error.code === 'ER_DUP_ENTRY') {
             return res.status(400).json({ error: 'A faculty member with this PRN or Email already exists.' });
         }
         res.status(500).json({ error: 'Internal server error while adding faculty.' });
@@ -318,7 +314,6 @@ app.post('/api/admin/add-faculty', authenticateToken, async (req, res) => {
 });
 
 // 5. Admin: Bulk Upload Students from Excel (.xlsx)
-// Expected columns (matching the institute's standard sheet): Full Name, Department, Graduation Year, Phone No., Email
 app.post('/api/admin/bulk-upload-students', authenticateToken, upload.single('file'), async (req, res) => {
     if (req.user.role !== 'Main Admin' && req.user.role !== 'Department Admin') {
         return res.status(403).json({ error: 'Access Denied.' });
@@ -333,7 +328,6 @@ app.post('/api/admin/bulk-upload-students', authenticateToken, upload.single('fi
         const workbook = xlsx.readFile(req.file.path);
         const sheetName = workbook.SheetNames[0];
         const sheet = workbook.Sheets[sheetName];
-        // defval: '' avoids "undefined" for any blank cells instead of skipping them
         const rows = xlsx.utils.sheet_to_json(sheet, { defval: '' });
 
         const insertData = [];
@@ -342,13 +336,12 @@ app.post('/api/admin/bulk-upload-students', authenticateToken, upload.single('fi
             const fullName = String(getCell(row, ['full name']) || '').trim();
             const email = String(getCell(row, ['college email', 'email']) || '').trim();
             const prnRaw = getCell(row, ['prn']);
-            if (!fullName || !email || prnRaw === undefined || prnRaw === '') continue; // skip any blank/partial rows
+            if (!fullName || !email || prnRaw === undefined || prnRaw === '') continue;
 
             const department = String(getCell(row, ['department']) || '').trim();
             const graduationYear = getCell(row, ['graduation year', 'gradution year']);
             const phoneNumber = String(getCell(row, ['phone no.', 'phone no', 'phone number']) || '').trim();
 
-            // PRN comes straight from the sheet. Password is set to the PRN too.
             const prn = String(prnRaw).trim();
             const defaultPassword = prn;
 
@@ -372,8 +365,8 @@ app.post('/api/admin/bulk-upload-students', authenticateToken, upload.single('fi
         await dbPromise.query(insertQuery, [insertData]);
         fs.unlinkSync(req.file.path);
 
-        res.status(201).json({ 
-            message: `Bulk upload successful! ${insertData.length} students added to the database.` 
+        res.status(201).json({
+            message: `Bulk upload successful! ${insertData.length} students added to the database.`
         });
 
     } catch (error) {
@@ -387,7 +380,6 @@ app.post('/api/admin/bulk-upload-students', authenticateToken, upload.single('fi
 });
 
 // 6. Admin: Bulk Upload Faculty from Excel (.xlsx)
-// Expected columns: Full Name, PRN, Department, Email Id, Phone No., Qualifications
 app.post('/api/admin/bulk-upload-faculty', authenticateToken, upload.single('file'), async (req, res) => {
     if (req.user.role !== 'Main Admin' && req.user.role !== 'Department Admin') {
         return res.status(403).json({ error: 'Access Denied.' });
@@ -410,13 +402,12 @@ app.post('/api/admin/bulk-upload-faculty', authenticateToken, upload.single('fil
             const fullName = String(getCell(row, ['full name']) || '').trim();
             const email = String(getCell(row, ['email id', 'email']) || '').trim();
             const prnRaw = getCell(row, ['prn']);
-            if (!fullName || !email || prnRaw === undefined || prnRaw === '') continue; // skip blank/partial rows
+            if (!fullName || !email || prnRaw === undefined || prnRaw === '') continue;
 
             const department = normalizeDepartment(getCell(row, ['department']));
             const phoneNumber = String(getCell(row, ['phone no.', 'phone no', 'phone number']) || '').trim();
             const qualifications = String(getCell(row, ['qualifications']) || '').trim();
 
-            // PRN comes straight from the sheet. Password is set to the PRN too.
             const prn = String(prnRaw).trim();
             const defaultPassword = prn;
 
@@ -440,8 +431,8 @@ app.post('/api/admin/bulk-upload-faculty', authenticateToken, upload.single('fil
         await dbPromise.query(insertQuery, [insertData]);
         fs.unlinkSync(req.file.path);
 
-        res.status(201).json({ 
-            message: `Bulk upload successful! ${insertData.length} faculty members added to the database.` 
+        res.status(201).json({
+            message: `Bulk upload successful! ${insertData.length} faculty members added to the database.`
         });
 
     } catch (error) {
@@ -504,33 +495,26 @@ app.delete('/api/admin/remove-faculty/:email', authenticateToken, async (req, re
 //    MAIN ADMIN: CREATE DEPARTMENT ADMIN
 // ==========================================
 app.post('/api/admins/create-dept-admin', authenticateToken, async (req, res) => {
-    
-    // 1. STRICT SECURITY CHECK: Is this user the Main Admin?
     if (req.user.role !== 'Main Admin') {
-        return res.status(403).json({ 
-            error: "Access Denied: Only the Main Admin can create new Department Admins." 
+        return res.status(403).json({
+            error: "Access Denied: Only the Main Admin can create new Department Admins."
         });
     }
 
-    // 2. Grab the data the frontend team sends from their form.
-    //    Username is no longer a separate field -- it's always the email itself.
     const { new_password, target_department, full_name, email } = req.body;
     const dbPromise = db.promise();
 
     try {
-        // 3. Hash the new password securely
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(new_password, salt);
 
-        // 4. Insert the new Department Admin into the database (admin_username = email)
         const query = `
             INSERT INTO admin_users (admin_username, full_name, email, password_hash, role, department) 
             VALUES (?, ?, ?, ?, 'Department Admin', ?)
         `;
-        
+
         await dbPromise.query(query, [email, full_name, email, hashedPassword, target_department]);
 
-        // 5. Email the new admin their login credentials
         const mailOptions = {
             from: process.env.EMAIL_USER,
             to: email,
@@ -541,8 +525,8 @@ app.post('/api/admins/create-dept-admin', authenticateToken, async (req, res) =>
             if (mailErr) console.error('Dept Admin welcome email failed:', mailErr);
         });
 
-        res.status(201).json({ 
-            message: `Successfully created Department Admin for ${target_department}! A welcome email has been sent to ${email}.` 
+        res.status(201).json({
+            message: `Successfully created Department Admin for ${target_department}! A welcome email has been sent to ${email}.`
         });
 
     } catch (error) {
@@ -601,9 +585,6 @@ app.delete('/api/admins/dept-admin/:admin_id', authenticateToken, async (req, re
     const { admin_id } = req.params;
     const dbPromise = db.promise();
     try {
-        // 1. Fetch the admin's details first, so we have something to archive.
-        //    The role check here is a safety net -- this route can never touch
-        //    the Main Admin account, even if the wrong ID is passed.
         const [rows] = await dbPromise.query(
             `SELECT admin_id, full_name, email, department FROM admin_users WHERE admin_id = ? AND role = 'Department Admin'`,
             [admin_id]
@@ -613,14 +594,12 @@ app.delete('/api/admins/dept-admin/:admin_id', authenticateToken, async (req, re
         }
         const admin = rows[0];
 
-        // 2. Archive their record into history before removing them
         await dbPromise.query(
             `INSERT INTO dept_admin_history (original_admin_id, full_name, email, department, removed_by_admin_id)
              VALUES (?, ?, ?, ?, ?)`,
             [admin.admin_id, admin.full_name, admin.email, admin.department, req.user.id]
         );
 
-        // 3. Now actually remove them from the active admin list
         await dbPromise.query(
             `DELETE FROM admin_users WHERE admin_id = ? AND role = 'Department Admin'`,
             [admin_id]
@@ -681,8 +660,6 @@ app.put('/api/admin/update-profile', authenticateToken, async (req, res) => {
     const { full_name, email, contact_number } = req.body;
     const dbPromise = db.promise();
     try {
-        // WHERE uses req.user.id from the verified token, not the request body --
-        // an admin can only ever update their own row this way.
         await dbPromise.query(
             `UPDATE admin_users SET full_name = ?, email = ?, contact_number = ? WHERE admin_id = ?`,
             [full_name, email, contact_number, req.user.id]
@@ -698,37 +675,33 @@ app.put('/api/admin/update-profile', authenticateToken, async (req, res) => {
 //        UNIVERSAL LOGIN ROUTE
 // ==========================================
 
-// 3. Login for All Users (Alumni, Student, Faculty, Admin)
 app.post('/api/auth/login', async (req, res) => {
-    // We expect username (or PRN), password, and role from the frontend
     const { username, password, role } = req.body;
     const dbPromise = db.promise();
 
     try {
-        // --- 1. ALUMNI LOGIN ---
         if (role === 'Alumni') {
             const [users] = await dbPromise.query('SELECT * FROM alumni_users WHERE username = ?', [username]);
             if (users.length === 0) return res.status(401).json({ error: 'Invalid username or password.' });
-            
+
             const user = users[0];
             const isMatch = await bcrypt.compare(password, user.password_hash);
             if (!isMatch) return res.status(401).json({ error: 'Invalid username or password.' });
 
-            const token = jwt.sign({ id: user.alumni_id, role: 'Alumni' }, process.env.JWT_SECRET, { expiresIn: '24h' });
+            const token = jwt.sign({ id: user.alumni_id, role: 'Alumni', email: user.email }, process.env.JWT_SECRET, { expiresIn: '24h' });
 
             if (user.is_first_login) {
                 return res.status(200).json({
                     message: 'First login detected. Mandatory password change required.',
-                    token, isFirstLogin: true, user: { id: user.alumni_id, username: user.username, name: user.full_name, role: 'Alumni' }
+                    token, isFirstLogin: true, user: { id: user.alumni_id, username: user.username, name: user.full_name, email: user.email, role: 'Alumni' }
                 });
             }
             return res.status(200).json({
                 message: 'Login successful!',
-                token, isFirstLogin: false, user: { id: user.alumni_id, username: user.username, name: user.full_name, role: 'Alumni' }
+                token, isFirstLogin: false, user: { id: user.alumni_id, username: user.username, name: user.full_name, email: user.email, role: 'Alumni' }
             });
         }
 
-        // --- 2. STUDENT LOGIN ---
         else if (role === 'Student') {
             const [users] = await dbPromise.query('SELECT * FROM student_users WHERE prn = ?', [username]);
             if (users.length === 0) return res.status(401).json({ error: 'Invalid PRN or password.' });
@@ -737,14 +710,13 @@ app.post('/api/auth/login', async (req, res) => {
             const isMatch = await bcrypt.compare(password, user.password_hash);
             if (!isMatch) return res.status(401).json({ error: 'Invalid PRN or password.' });
 
-            const token = jwt.sign({ id: user.student_id, role: 'Student' }, process.env.JWT_SECRET, { expiresIn: '24h' });
+            const token = jwt.sign({ id: user.student_id, role: 'Student', email: user.email }, process.env.JWT_SECRET, { expiresIn: '24h' });
             return res.status(200).json({
                 message: 'Login successful!',
-                token, user: { id: user.student_id, prn: user.prn, name: user.full_name, department: user.department, role: 'Student' }
+                token, user: { id: user.student_id, prn: user.prn, name: user.full_name, email: user.email, department: user.department, role: 'Student' }
             });
         }
 
-        // --- 3. FACULTY LOGIN ---
         else if (role === 'Faculty') {
             const [users] = await dbPromise.query('SELECT * FROM faculty_users WHERE prn = ?', [username]);
             if (users.length === 0) return res.status(401).json({ error: 'Invalid PRN or password.' });
@@ -753,47 +725,46 @@ app.post('/api/auth/login', async (req, res) => {
             const isMatch = await bcrypt.compare(password, user.password_hash);
             if (!isMatch) return res.status(401).json({ error: 'Invalid PRN or password.' });
 
-            const token = jwt.sign({ id: user.faculty_id, role: 'Faculty' }, process.env.JWT_SECRET, { expiresIn: '24h' });
+            const token = jwt.sign({ id: user.faculty_id, role: 'Faculty', email: user.email }, process.env.JWT_SECRET, { expiresIn: '24h' });
             return res.status(200).json({
                 message: 'Login successful!',
-                token, user: { id: user.faculty_id, prn: user.prn, name: user.full_name, department: user.department, role: 'Faculty' }
+                token, user: { id: user.faculty_id, prn: user.prn, name: user.full_name, email: user.email, department: user.department, role: 'Faculty' }
             });
         }
 
-        // --- 4. ADMIN LOGIN (SUPER & DEPT) ---
         else if (role === 'Admin') {
-            // Look up ANY admin directly in the admin_users table
             const [admins] = await dbPromise.query('SELECT * FROM admin_users WHERE admin_username = ?', [username]);
-            
+
             if (admins.length === 0) {
                 return res.status(401).json({ error: 'Admin account not found.' });
             }
-            
+
             const adminUser = admins[0];
             const isMatch = await bcrypt.compare(password, adminUser.password_hash);
-            
+
             if (!isMatch) {
                 return res.status(401).json({ error: 'Invalid Admin credentials.' });
             }
 
-            // Generate Token using the exact role from the database ('Main Admin' or 'Department Admin')
-            const token = jwt.sign({ 
-                id: adminUser.admin_id, 
+            const token = jwt.sign({
+                id: adminUser.admin_id,
                 role: adminUser.role,
-                department: adminUser.department
+                department: adminUser.department,
+                email: adminUser.email
             }, process.env.JWT_SECRET, { expiresIn: '24h' });
 
             return res.status(200).json({
                 message: `${adminUser.role} Login successful!`,
-                token, 
-                user: { 
-                    username: adminUser.admin_username, 
-                    role: adminUser.role, // This guarantees React gets 'Main Admin' or 'Department Admin'
-                    department: adminUser.department 
+                token,
+                user: {
+                    username: adminUser.admin_username,
+                    role: adminUser.role,
+                    department: adminUser.department,
+                    email: adminUser.email
                 }
             });
         }
-        
+
         else {
             return res.status(400).json({ error: 'Invalid role provided.' });
         }
@@ -808,21 +779,18 @@ app.post('/api/auth/login', async (req, res) => {
 //        FIRST-TIME LOGIN ROUTES
 // ==========================================
 
-// 4. Force Password Change (Alumni)
 app.post('/api/auth/change-password', async (req, res) => {
     const { username, newPassword } = req.body;
-
     const passwordRegex = /^(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
-    
+
     if (!passwordRegex.test(newPassword)) {
-        return res.status(400).json({ 
-            error: 'Password must be at least 8 characters long, contain 1 uppercase letter, 1 number, and 1 special character.' 
+        return res.status(400).json({
+            error: 'Password must be at least 8 characters long, contain 1 uppercase letter, 1 number, and 1 special character.'
         });
     }
 
     try {
         const dbPromise = db.promise();
-
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(newPassword, salt);
 
@@ -831,7 +799,7 @@ app.post('/api/auth/change-password', async (req, res) => {
             SET password_hash = ?, is_first_login = FALSE 
             WHERE username = ?
         `;
-        
+
         const [result] = await dbPromise.query(updateQuery, [hashedPassword, username]);
 
         if (result.affectedRows === 0) {
@@ -846,7 +814,6 @@ app.post('/api/auth/change-password', async (req, res) => {
     }
 });
 
-// 5. Mandatory Profile Update (First-Time Login Flow)
 app.put('/api/alumni/update-profile', async (req, res) => {
     const {
         username, native_place, current_company, past_company,
@@ -856,7 +823,7 @@ app.put('/api/alumni/update-profile', async (req, res) => {
 
     try {
         const dbPromise = db.promise();
-        
+
         const updateQuery = `
             UPDATE alumni_users 
             SET native_place = ?, current_company = ?, past_company = ?, 
@@ -865,11 +832,11 @@ app.put('/api/alumni/update-profile', async (req, res) => {
                 phone_number = ?, profile_picture_url = ?, registration_status = 'Completed'
             WHERE username = ?
         `;
-        
+
         const [result] = await dbPromise.query(updateQuery, [
-            native_place, current_company, past_company, 
-            job_title, job_field, experience_years, 
-            expertise, location, linkedin_url, 
+            native_place, current_company, past_company,
+            job_title, job_field, experience_years,
+            expertise, location, linkedin_url,
             phone_number, profile_picture_url, username
         ]);
 
@@ -881,7 +848,7 @@ app.put('/api/alumni/update-profile', async (req, res) => {
 
     } catch (error) {
         console.error('Profile Update Error:', error);
-        if(error.code === 'ER_DUP_ENTRY') {
+        if (error.code === 'ER_DUP_ENTRY') {
             return res.status(400).json({ error: 'That phone number or LinkedIn URL is already in use.' });
         }
         res.status(500).json({ error: 'Internal server error while updating profile.' });
@@ -892,9 +859,9 @@ app.put('/api/alumni/update-profile', async (req, res) => {
 //        CHAT & MESSAGING ROUTES
 // ==========================================
 
-// 11. Send a New Message
-app.post('/api/messages/send', async (req, res) => {
-    const { sender_email, receiver_email, message_text } = req.body;
+app.post('/api/messages/send', authenticateToken, async (req, res) => {
+    const sender_email = req.user.email;
+    const { receiver_email, message_text } = req.body;
     const dbPromise = db.promise();
 
     try {
@@ -902,13 +869,16 @@ app.post('/api/messages/send', async (req, res) => {
             return res.status(400).json({ error: 'Sender, receiver, and message text are required.' });
         }
 
+        if (String(sender_email).trim().toLowerCase() === String(receiver_email).trim().toLowerCase()) {
+            return res.status(400).json({ error: 'You cannot send a message to yourself.' });
+        }
+
         const insertQuery = `
             INSERT INTO messages (sender_email, receiver_email, message_text) 
             VALUES (?, ?, ?)
         `;
-        
-        await dbPromise.query(insertQuery, [sender_email, receiver_email, message_text]);
 
+        await dbPromise.query(insertQuery, [sender_email, receiver_email, message_text]);
         res.status(201).json({ message: 'Message sent successfully!' });
 
     } catch (error) {
@@ -917,18 +887,141 @@ app.post('/api/messages/send', async (req, res) => {
     }
 });
 
-// 12. Fetch Chat History (Conversation between two users)
-app.get('/api/messages/conversation', async (req, res) => {
-    // We pass the two emails in the URL query, e.g., ?user1=student@rit.edu&user2=alumni@google.com
-    const { user1, user2 } = req.query;
+async function lookupNameByEmail(dbPromise, email) {
+    const queries = [
+        `SELECT full_name FROM alumni_users WHERE email = ?`,
+        `SELECT full_name FROM student_users WHERE email = ?`,
+        `SELECT full_name FROM faculty_users WHERE email = ?`,
+        `SELECT full_name FROM admin_users WHERE email = ?`,
+    ];
+    for (const q of queries) {
+        const [rows] = await dbPromise.query(q, [email]);
+        if (rows.length > 0 && rows[0].full_name) return rows[0].full_name;
+    }
+    return email;
+}
+
+app.get('/api/messages/lookup-name/:email', authenticateToken, async (req, res) => {
+    const dbPromise = db.promise();
+    try {
+        const name = await lookupNameByEmail(dbPromise, req.params.email);
+        res.status(200).json({ name });
+    } catch (error) {
+        console.error('Lookup Name Error:', error);
+        res.status(500).json({ error: 'Internal server error while looking up name.' });
+    }
+});
+
+app.get('/api/profile/by-email/:email', authenticateToken, async (req, res) => {
+    const myEmail = req.user.email;
+    const otherEmail = req.params.email;
     const dbPromise = db.promise();
 
     try {
-        if (!user1 || !user2) {
-            return res.status(400).json({ error: 'Both user emails are required to fetch a conversation.' });
+        const [hist] = await dbPromise.query(
+            `SELECT 1 FROM messages 
+             WHERE (sender_email = ? AND receiver_email = ?) OR (sender_email = ? AND receiver_email = ?) LIMIT 1`,
+            [myEmail, otherEmail, otherEmail, myEmail]
+        );
+        const hasHistory = hist.length > 0;
+        const forbidden = () => res.status(403).json({ error: 'You can only view profiles of people you have messaged.' });
+
+        const [alumni] = await dbPromise.query(
+            `SELECT full_name, email, department, batch_year, native_place, current_company, past_company,
+                    job_title, job_field, experience_years, expertise, location, linkedin_url,
+                    profile_picture_url, phone_number, is_active, registration_status
+             FROM alumni_users WHERE email = ?`,
+            [otherEmail]
+        );
+        if (alumni.length > 0) {
+            const { is_active, registration_status, ...profile } = alumni[0];
+            const isPublic = is_active && registration_status === 'Completed';
+            if (!isPublic && !hasHistory) return forbidden();
+            return res.status(200).json({ data: { role: 'Alumni', ...profile } });
         }
 
-        // Fetch all messages where these two users are the sender/receiver, ordered from oldest to newest
+        if (!hasHistory) return forbidden();
+
+        const [students] = await dbPromise.query(
+            `SELECT full_name, email, department, graduation_year, headline, skills FROM student_users WHERE email = ?`,
+            [otherEmail]
+        );
+        if (students.length > 0) return res.status(200).json({ data: { role: 'Student', ...students[0] } });
+
+        const [faculty] = await dbPromise.query(
+            `SELECT full_name, email, department, qualifications FROM faculty_users WHERE email = ?`,
+            [otherEmail]
+        );
+        if (faculty.length > 0) return res.status(200).json({ data: { role: 'Faculty', ...faculty[0] } });
+
+        const [admins] = await dbPromise.query(
+            `SELECT full_name, admin_username, email, role, department FROM admin_users WHERE email = ?`,
+            [otherEmail]
+        );
+        if (admins.length > 0) {
+            const a = admins[0];
+            return res.status(200).json({ data: { role: a.role, full_name: a.full_name || a.admin_username, email: a.email, department: a.department } });
+        }
+
+        return res.status(404).json({ error: 'Profile not found.' });
+    } catch (error) {
+        console.error('Profile By Email Error:', error);
+        res.status(500).json({ error: 'Internal server error while fetching profile.' });
+    }
+});
+
+app.get('/api/messages/inbox', authenticateToken, async (req, res) => {
+    const myEmail = req.user.email;
+    const dbPromise = db.promise();
+
+    try {
+        const query = `
+            SELECT 
+                other_email,
+                (SELECT message_text FROM messages 
+                 WHERE (sender_email = t.other_email AND receiver_email = ?) 
+                    OR (sender_email = ? AND receiver_email = t.other_email)
+                 ORDER BY created_at DESC LIMIT 1) AS last_message,
+                (SELECT created_at FROM messages 
+                 WHERE (sender_email = t.other_email AND receiver_email = ?) 
+                    OR (sender_email = ? AND receiver_email = t.other_email)
+                 ORDER BY created_at DESC LIMIT 1) AS last_message_at,
+                (SELECT COUNT(*) FROM messages 
+                 WHERE sender_email = t.other_email AND receiver_email = ? AND is_read = FALSE) AS unread_count
+            FROM (
+                SELECT receiver_email AS other_email FROM messages WHERE sender_email = ?
+                UNION
+                SELECT sender_email AS other_email FROM messages WHERE receiver_email = ?
+            ) t
+            ORDER BY last_message_at DESC
+        `;
+        const params = [myEmail, myEmail, myEmail, myEmail, myEmail, myEmail, myEmail];
+        const [rows] = await dbPromise.query(query, params);
+
+        const enrichedRows = await Promise.all(
+            rows.map(async (row) => ({
+                ...row,
+                name: await lookupNameByEmail(dbPromise, row.other_email)
+            }))
+        );
+
+        res.status(200).json({ data: enrichedRows });
+    } catch (error) {
+        console.error('Fetch Inbox Error:', error);
+        res.status(500).json({ error: 'Internal server error while fetching inbox.' });
+    }
+});
+
+app.get('/api/messages/conversation', authenticateToken, async (req, res) => {
+    const { with: otherEmail } = req.query;
+    const myEmail = req.user.email;
+    const dbPromise = db.promise();
+
+    try {
+        if (!otherEmail) {
+            return res.status(400).json({ error: 'The other participant\'s email is required.' });
+        }
+
         const query = `
             SELECT message_id, sender_email, receiver_email, message_text, is_read, created_at 
             FROM messages 
@@ -936,15 +1029,14 @@ app.get('/api/messages/conversation', async (req, res) => {
                OR (sender_email = ? AND receiver_email = ?)
             ORDER BY created_at ASC
         `;
-        
-        const [chatHistory] = await dbPromise.query(query, [user1, user2, user2, user1]);
 
-        // Optional: If user1 is fetching the chat, mark all messages sent by user2 as "read"
+        const [chatHistory] = await dbPromise.query(query, [myEmail, otherEmail, otherEmail, myEmail]);
+
         const updateReadStatus = `
             UPDATE messages SET is_read = TRUE 
             WHERE sender_email = ? AND receiver_email = ? AND is_read = FALSE
         `;
-        await dbPromise.query(updateReadStatus, [user2, user1]);
+        await dbPromise.query(updateReadStatus, [otherEmail, myEmail]);
 
         res.status(200).json({
             message: 'Conversation fetched successfully.',
@@ -958,36 +1050,177 @@ app.get('/api/messages/conversation', async (req, res) => {
 });
 
 // ==========================================
-//        EVENTS HUB ROUTES
+//        EVENTS HUB & TARGETED ALERTS
 // ==========================================
 
-// 13. Create a New Event (Admins & Alumni Only)
-app.post('/api/events/create', async (req, res) => {
-    // We now expect the frontend to pass the user's ID and Role
-    const { title, description, event_date, location, event_type, role, userId } = req.body;
+const OFFICIAL_EVENT_TYPES = ['General', 'Webinar', 'Reunion', 'Workshop', 'Networking', 'Placement Drive'];
+const ALUMNI_POST_TYPES = ['Job', 'Internship'];
+
+async function getUserTargetingProfile(dbPromise, reqUser) {
+    const profile = {
+        role: reqUser.role,
+        email: reqUser.email || '',
+        department: reqUser.department || null,
+        year: null,
+        location: null,
+        job_field: null,
+    };
+
+    if (reqUser.role === 'Alumni') {
+        const [rows] = await dbPromise.query(
+            `SELECT department, batch_year, location, job_field FROM alumni_users WHERE alumni_id = ?`,
+            [reqUser.id]
+        );
+        if (rows[0]) {
+            profile.department = rows[0].department || profile.department;
+            profile.year = rows[0].batch_year ? Number(rows[0].batch_year) : null;
+            profile.location = rows[0].location || null;
+            profile.job_field = rows[0].job_field || null;
+        }
+    } else if (reqUser.role === 'Student') {
+        const [rows] = await dbPromise.query(
+            `SELECT department, graduation_year FROM student_users WHERE student_id = ?`,
+            [reqUser.id]
+        );
+        if (rows[0]) {
+            profile.department = rows[0].department || profile.department;
+            profile.year = rows[0].graduation_year ? Number(rows[0].graduation_year) : null;
+        }
+    } else if (reqUser.role === 'Faculty') {
+        const [rows] = await dbPromise.query(
+            `SELECT department FROM faculty_users WHERE faculty_id = ?`,
+            [reqUser.id]
+        );
+        if (rows[0]) {
+            profile.department = rows[0].department || profile.department;
+        }
+    }
+
+    return profile;
+}
+
+function eventMatchesUser(ev, profile) {
+    if (profile.role !== 'Main Admin' && profile.role !== 'Department Admin') {
+        if (ev.target_role && ev.target_role !== 'All' && ev.target_role !== profile.role) {
+            return false;
+        }
+    }
+
+    if (ev.target_department) {
+        if (!profile.department || normalizeDepartment(ev.target_department) !== normalizeDepartment(profile.department)) {
+            return false;
+        }
+    }
+
+    if (ev.target_year !== null && ev.target_year !== undefined) {
+        if (!profile.year || Number(ev.target_year) !== Number(profile.year)) {
+            return false;
+        }
+    }
+
+    if (ev.target_location) {
+        if (!profile.location || !String(profile.location).toLowerCase().includes(String(ev.target_location).trim().toLowerCase())) {
+            return false;
+        }
+    }
+
+    if (ev.target_job_field) {
+        if (!profile.job_field || !String(profile.job_field).toLowerCase().includes(String(ev.target_job_field).trim().toLowerCase())) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// 13. Create a New Event / Job posting with optional audience targeting
+app.post('/api/events', authenticateToken, async (req, res) => {
+    const isAdmin = req.user.role === 'Main Admin' || req.user.role === 'Department Admin';
+    const isAlumni = req.user.role === 'Alumni';
+    if (!isAdmin && !isAlumni) {
+        return res.status(403).json({ error: 'Access Denied: Only Admins and Alumni can post here.' });
+    }
+
+    const {
+        title,
+        description,
+        event_date,
+        location,
+        event_type,
+        apply_link,
+        target_role,
+        target_department,
+        target_year,
+        target_location,
+        target_job_field,
+    } = req.body;
+
     const dbPromise = db.promise();
 
     try {
-        if (role !== 'Admin' && role !== 'Alumni') {
-            return res.status(403).json({ error: 'Access Denied: Only Admins and Alumni can create events.' });
+        if (!title || !event_date || !location || !event_type) {
+            return res.status(400).json({ error: 'Title, date, location, and type are required.' });
         }
 
-        if (!title || !event_date || !location || !userId) {
-            return res.status(400).json({ error: 'Title, date, location, and user ID are required.' });
+        if (isAlumni && !ALUMNI_POST_TYPES.includes(event_type)) {
+            return res.status(400).json({ error: 'Alumni can only post Job or Internship openings.' });
+        }
+        if (isAdmin && !OFFICIAL_EVENT_TYPES.includes(event_type)) {
+            return res.status(400).json({ error: 'Invalid event type.' });
         }
 
-        // Determine which foreign key to fill based on the user's role
-        let adminId = role === 'Admin' ? userId : null;
-        let alumniId = role === 'Alumni' ? userId : null;
+        let cleanLink = null;
+        if (apply_link && apply_link.trim()) {
+            cleanLink = apply_link.trim();
+            if (!/^https?:\/\//i.test(cleanLink)) {
+                return res.status(400).json({ error: 'Apply link must start with http:// or https://' });
+            }
+        }
+
+        const allowedTargetRoles = ['All', 'Student', 'Alumni', 'Faculty'];
+        const cleanTargetRole = allowedTargetRoles.includes(target_role) ? target_role : 'All';
+        const cleanDept = target_department && String(target_department).trim() ? normalizeDepartment(target_department) : null;
+        const cleanYear = target_year !== undefined && target_year !== null && String(target_year).trim() !== ''
+            ? Number(target_year)
+            : null;
+        const cleanLocation = target_location && String(target_location).trim() ? String(target_location).trim() : null;
+        const cleanJobField = target_job_field && String(target_job_field).trim() ? String(target_job_field).trim() : null;
+
+        const postedByRole = isAdmin ? 'Admin' : 'Alumni';
+        const adminId = isAdmin ? req.user.id : null;
+        const alumniId = isAlumni ? req.user.id : null;
 
         const insertQuery = `
-            INSERT INTO events (title, description, event_date, location, event_type, posted_by_role, posted_by_admin_id, posted_by_alumni_id) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO events (
+                title, description, event_date, location, event_type, apply_link,
+                posted_by_role, posted_by_admin_id, posted_by_alumni_id,
+                target_role, target_department, target_year, target_location, target_job_field
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `;
-        
-        await dbPromise.query(insertQuery, [title, description, event_date, location, event_type, role, adminId, alumniId]);
 
-        res.status(201).json({ message: 'Event created successfully!' });
+        await dbPromise.query(insertQuery, [
+            title,
+            description || null,
+            event_date,
+            location,
+            event_type,
+            cleanLink,
+            postedByRole,
+            adminId,
+            alumniId,
+            cleanTargetRole,
+            cleanDept,
+            Number.isNaN(cleanYear) ? null : cleanYear,
+            cleanLocation,
+            cleanJobField,
+        ]);
+
+        res.status(201).json({
+            message: isAlumni
+                ? 'Opening posted! Matching users will see a notification on their Home page.'
+                : 'Event posted! Matching users will see a notification on their Home page.'
+        });
 
     } catch (error) {
         console.error('Create Event Error:', error);
@@ -995,30 +1228,39 @@ app.post('/api/events/create', async (req, res) => {
     }
 });
 
-// 14. Fetch All Upcoming Events (Viewable by Everyone)
-app.get('/api/events', async (req, res) => {
+// 14. Fetch all upcoming events & openings (any logged-in user)
+app.get('/api/events', authenticateToken, async (req, res) => {
     const dbPromise = db.promise();
 
     try {
-        // We can use JOINs to get the actual name of the person who posted it!
         const query = `
             SELECT 
-                e.event_id, e.title, e.description, e.event_date, e.location, e.event_type, e.posted_by_role,
-                COALESCE(al.full_name, ad.admin_username) AS posted_by_name
+                e.event_id, e.title, e.description,
+                DATE_FORMAT(e.event_date, '%Y-%m-%d') AS event_date,
+                e.location, e.event_type, e.apply_link, e.posted_by_role,
+                e.posted_by_admin_id, e.posted_by_alumni_id,
+                e.target_role, e.target_department, e.target_year, e.target_location, e.target_job_field,
+                COALESCE(al.full_name, ad.full_name, ad.admin_username, 'Former member') AS posted_by_name,
+                COALESCE(al.email, ad.email) AS poster_email,
+                al.current_company AS poster_company,
+                al.job_title AS poster_job_title
             FROM events e
             LEFT JOIN alumni_users al ON e.posted_by_alumni_id = al.alumni_id
             LEFT JOIN admin_users ad ON e.posted_by_admin_id = ad.admin_id
-            WHERE e.event_date >= CURDATE()
+            WHERE DATE(e.event_date) >= CURDATE()
             ORDER BY e.event_date ASC
         `;
-        
-        const [events] = await dbPromise.query(query);
+        const [rows] = await dbPromise.query(query);
 
-        res.status(200).json({
-            message: 'Events fetched successfully.',
-            count: events.length,
-            data: events
+        const isAdminViewer = req.user.role === 'Main Admin' || req.user.role === 'Department Admin';
+        const data = rows.map(({ posted_by_admin_id, posted_by_alumni_id, ...row }) => {
+            const isOwner =
+                (row.posted_by_role === 'Admin' && isAdminViewer && posted_by_admin_id === req.user.id) ||
+                (row.posted_by_role === 'Alumni' && req.user.role === 'Alumni' && posted_by_alumni_id === req.user.id);
+            return { ...row, can_delete: req.user.role === 'Main Admin' || isOwner };
         });
+
+        res.status(200).json({ message: 'Events fetched successfully.', count: data.length, data });
 
     } catch (error) {
         console.error('Fetch Events Error:', error);
@@ -1026,18 +1268,90 @@ app.get('/api/events', async (req, res) => {
     }
 });
 
+// 14b. Fetch targeted pop-up notifications for the logged-in user's Home page
+app.get('/api/events/home-notifications', authenticateToken, async (req, res) => {
+    const dbPromise = db.promise();
+    try {
+        const profile = await getUserTargetingProfile(dbPromise, req.user);
+
+        const [rows] = await dbPromise.query(`
+            SELECT
+                e.event_id, e.title, e.description,
+                DATE_FORMAT(e.event_date, '%Y-%m-%d') AS event_date,
+                e.location, e.event_type, e.apply_link, e.posted_by_role,
+                e.target_role, e.target_department, e.target_year, e.target_location, e.target_job_field,
+                COALESCE(al.full_name, ad.full_name, ad.admin_username, 'RIT Team') AS posted_by_name
+            FROM events e
+            LEFT JOIN alumni_users al ON e.posted_by_alumni_id = al.alumni_id
+            LEFT JOIN admin_users ad ON e.posted_by_admin_id = ad.admin_id
+            WHERE DATE(e.event_date) >= CURDATE()
+              AND e.event_id NOT IN (
+                  SELECT event_id FROM dismissed_event_alerts WHERE user_email = ?
+              )
+            ORDER BY e.created_at DESC, e.event_date ASC
+        `, [req.user.email || '']);
+
+        const matched = rows.filter((ev) => eventMatchesUser(ev, profile));
+        res.status(200).json({ count: matched.length, data: matched });
+    } catch (error) {
+        console.error('Home Notifications Error:', error);
+        res.status(500).json({ error: 'Failed to fetch targeted notifications.' });
+    }
+});
+
+// 14c. Dismiss a pop-up event notification on Home
+app.post('/api/events/:event_id/dismiss-alert', authenticateToken, async (req, res) => {
+    const dbPromise = db.promise();
+    try {
+        await dbPromise.query(
+            `INSERT IGNORE INTO dismissed_event_alerts (event_id, user_email) VALUES (?, ?)`,
+            [req.params.event_id, req.user.email || '']
+        );
+        res.status(200).json({ message: 'Notification dismissed.' });
+    } catch (error) {
+        console.error('Dismiss Alert Error:', error);
+        res.status(500).json({ error: 'Failed to dismiss notification.' });
+    }
+});
+
+// 15. Delete an event / opening
+app.delete('/api/events/:event_id', authenticateToken, async (req, res) => {
+    const dbPromise = db.promise();
+    try {
+        const [rows] = await dbPromise.query(
+            'SELECT event_id, posted_by_role, posted_by_admin_id, posted_by_alumni_id FROM events WHERE event_id = ?',
+            [req.params.event_id]
+        );
+        if (rows.length === 0) {
+            return res.status(404).json({ error: 'Event not found.' });
+        }
+        const ev = rows[0];
+        const isAdminUser = req.user.role === 'Main Admin' || req.user.role === 'Department Admin';
+        const isOwner =
+            (ev.posted_by_role === 'Admin' && isAdminUser && ev.posted_by_admin_id === req.user.id) ||
+            (ev.posted_by_role === 'Alumni' && req.user.role === 'Alumni' && ev.posted_by_alumni_id === req.user.id);
+
+        if (req.user.role !== 'Main Admin' && !isOwner) {
+            return res.status(403).json({ error: 'You can only delete posts you created.' });
+        }
+
+        await dbPromise.query('DELETE FROM events WHERE event_id = ?', [req.params.event_id]);
+        res.status(200).json({ message: 'Post deleted successfully.' });
+    } catch (error) {
+        console.error('Delete Event Error:', error);
+        res.status(500).json({ error: 'Internal server error while deleting event.' });
+    }
+});
+
 // ==========================================
 //        SHARED FEATURES (ALL USERS)
 // ==========================================
 
-// 9. Search Alumni Directory (With Filters)
 app.get('/api/alumni/directory', async (req, res) => {
-    // Read query parameters including the new location and company filters
     const { search, department, batch_year, job_field, location, company_name } = req.query;
     const dbPromise = db.promise();
 
     try {
-        // Start with the base query
         let query = `
             SELECT alumni_id, full_name, department, batch_year, current_company, 
                    job_title, job_field, experience_years, expertise, location, 
@@ -1045,36 +1359,34 @@ app.get('/api/alumni/directory', async (req, res) => {
             FROM alumni_users 
             WHERE is_active = TRUE AND registration_status = 'Completed'
         `;
-        
+
         const queryParams = [];
 
-        // Dynamically add filters if they are provided
         if (search) {
             query += ` AND full_name LIKE ?`;
-            queryParams.push(`%${search}%`); 
+            queryParams.push(`%${search}%`);
         }
         if (department) {
             query += ` AND department = ?`;
-            queryParams.push(department); // Exact match for dropdowns
+            queryParams.push(department);
         }
         if (batch_year) {
             query += ` AND batch_year = ?`;
-            queryParams.push(batch_year); // Exact match for dropdowns
+            queryParams.push(batch_year);
         }
         if (job_field) {
             query += ` AND job_field = ?`;
-            queryParams.push(job_field); // Exact match for dropdowns
+            queryParams.push(job_field);
         }
         if (location) {
             query += ` AND location LIKE ?`;
-            queryParams.push(`%${location}%`); // Partial match for broader location search
+            queryParams.push(`%${location}%`);
         }
         if (company_name) {
             query += ` AND current_company LIKE ?`;
-            queryParams.push(`%${company_name}%`); // Partial match for company names
+            queryParams.push(`%${company_name}%`);
         }
 
-        // Order the results to show the most recent graduates first
         query += ` ORDER BY batch_year DESC`;
 
         const [alumni] = await dbPromise.query(query, queryParams);
@@ -1091,13 +1403,11 @@ app.get('/api/alumni/directory', async (req, res) => {
     }
 });
 
-// 10. Fetch Single Alumni Profile (For Interactive Profile Modal)
 app.get('/api/alumni/profile/:id', async (req, res) => {
     const alumniId = req.params.id;
     const dbPromise = db.promise();
 
     try {
-        // Fetching exactly what exists in our database schema
         const query = `
             SELECT 
                 alumni_id, full_name, email, batch_year, department, 
@@ -1107,7 +1417,7 @@ app.get('/api/alumni/profile/:id', async (req, res) => {
             FROM alumni_users 
             WHERE alumni_id = ?
         `;
-        
+
         const [alumni] = await dbPromise.query(query, [alumniId]);
 
         if (alumni.length === 0) {
@@ -1125,10 +1435,6 @@ app.get('/api/alumni/profile/:id', async (req, res) => {
     }
 });
 
-// ==========================================
-//        START THE SERVER
-// ==========================================
-// --- Bulk Upload Sample Files ---
 app.get('/api/admin/sample-student-file', authenticateToken, (req, res) => {
     if (req.user.role !== 'Main Admin' && req.user.role !== 'Department Admin') {
         return res.status(403).json({ error: 'Access Denied.' });
@@ -1163,9 +1469,6 @@ app.get('/api/admin/sample-faculty-file', authenticateToken, (req, res) => {
     res.send(buffer);
 });
 
-// --- Optional self-service password change for Student / Faculty ---
-// Unlike Alumni's mandatory first-login flow, this is opt-in and requires the
-// current password to be verified first (the Alumni route does not do this).
 app.put('/api/user/change-password', authenticateToken, async (req, res) => {
     if (req.user.role !== 'Student' && req.user.role !== 'Faculty') {
         return res.status(403).json({ error: 'Access Denied.' });
@@ -1214,7 +1517,6 @@ app.put('/api/user/change-password', authenticateToken, async (req, res) => {
     }
 });
 
-// --- Student self-service profile ---
 app.get('/api/student/profile', authenticateToken, async (req, res) => {
     if (req.user.role !== 'Student') {
         return res.status(403).json({ error: 'Access Denied.' });
@@ -1240,8 +1542,6 @@ app.put('/api/student/update-profile', authenticateToken, async (req, res) => {
     if (req.user.role !== 'Student') {
         return res.status(403).json({ error: 'Access Denied.' });
     }
-    // headline and skills are optional, free-form fields the student can fill in.
-    // full_name, email, department, graduation_year, and prn stay admin-managed and are not editable here.
     const { headline, skills, phone_number } = req.body;
     const dbPromise = db.promise();
     try {
@@ -1256,7 +1556,6 @@ app.put('/api/student/update-profile', authenticateToken, async (req, res) => {
     }
 });
 
-// --- Faculty self-service profile ---
 app.get('/api/faculty/profile', authenticateToken, async (req, res) => {
     if (req.user.role !== 'Faculty') {
         return res.status(403).json({ error: 'Access Denied.' });
@@ -1282,7 +1581,6 @@ app.put('/api/faculty/update-profile', authenticateToken, async (req, res) => {
     if (req.user.role !== 'Faculty') {
         return res.status(403).json({ error: 'Access Denied.' });
     }
-    // full_name, email, department, and prn stay admin-managed and are not editable here.
     const { qualifications, phone_number } = req.body;
     const dbPromise = db.promise();
     try {
@@ -1297,6 +1595,60 @@ app.put('/api/faculty/update-profile', authenticateToken, async (req, res) => {
     }
 });
 
+// ==========================================
+//        HOMEPAGE STATISTICS ROUTE
+// ==========================================
+app.get('/api/stats', async (req, res) => {
+    const dbPromise = db.promise();
+    try {
+        const [[alumniRow]] = await dbPromise.query(
+            `SELECT COUNT(*) AS count
+             FROM alumni_users
+             WHERE is_active = TRUE
+               AND (registration_status = 'Completed' OR registration_status IS NULL)`
+        );
+
+        const [[studentRow]] = await dbPromise.query(
+            `SELECT COUNT(*) AS count
+             FROM student_users
+             WHERE is_active = TRUE`
+        );
+
+        const [[eventRow]] = await dbPromise.query(
+            `SELECT COUNT(*) AS count
+             FROM events`
+        );
+
+        const [[deptRow]] = await dbPromise.query(
+            `SELECT COUNT(DISTINCT department) AS count
+             FROM (
+                 SELECT department FROM alumni_users WHERE department IS NOT NULL AND TRIM(department) <> ''
+                 UNION
+                 SELECT department FROM student_users WHERE department IS NOT NULL AND TRIM(department) <> ''
+                 UNION
+                 SELECT department FROM faculty_users WHERE department IS NOT NULL AND TRIM(department) <> ''
+                 UNION
+                 SELECT department FROM admin_users WHERE department IS NOT NULL AND TRIM(department) <> ''
+             ) all_depts`
+        );
+
+        const deptCount = Number(deptRow?.count ?? 0);
+
+        res.status(200).json({
+            verifiedAlumni: Number(alumniRow?.count ?? 0),
+            students: Number(studentRow?.count ?? 0),
+            events: Number(eventRow?.count ?? 0),
+            departments: deptCount > 0 ? deptCount : 9,
+        });
+    } catch (error) {
+        console.error('Error fetching homepage stats:', error);
+        res.status(500).json({ error: 'Failed to load homepage statistics.' });
+    }
+});
+
+// ==========================================
+//        START THE SERVER
+// ==========================================
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
