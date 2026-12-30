@@ -62,6 +62,10 @@ export default function Profile() {
   const [pwError, setPwError] = useState('');
   const [pwSubmitting, setPwSubmitting] = useState(false);
 
+  // Local AI preference toggles (wired to backend in the next stage)
+  const [mentorOptIn, setMentorOptIn] = useState(true);
+  const [weeklyDigestOptIn, setWeeklyDigestOptIn] = useState(true);
+
   useEffect(() => {
     if (currentRole === 'Alumni' && currentUser.id) {
       api
@@ -243,40 +247,11 @@ export default function Profile() {
     loading
   ) {
     return (
-      <div
-        style={{
-          minHeight: 'calc(100vh - 56px)',
-          backgroundColor: '#f5f6f8',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontFamily: 'Arial, Helvetica, sans-serif',
-        }}
-      >
-        <div style={{ textAlign: 'center' }}>
-          <div
-            style={{
-              width: '38px',
-              height: '38px',
-              borderRadius: '50%',
-              border: '4px solid #dfe4ed',
-              borderTop: '4px solid #202f68',
-              margin: '0 auto 10px',
-              animation: 'profileSpin 1s linear infinite',
-            }}
-          />
-          <p style={{ margin: 0, color: '#6f7887', fontSize: '12.5px' }}>
-            Loading profile...
-          </p>
+      <div className="min-h-[calc(100vh-56px)] bg-slate-100 flex items-center justify-center p-4">
+        <div className="text-center">
+          <div className="w-10 h-10 rounded-full border-4 border-slate-200 border-t-[#202f68] mx-auto mb-3 animate-spin" />
+          <p className="m-0 text-slate-500 text-sm">Loading profile...</p>
         </div>
-        <style>
-          {`
-            @keyframes profileSpin {
-              from { transform: rotate(0deg); }
-              to { transform: rotate(360deg); }
-            }
-          `}
-        </style>
       </div>
     );
   }
@@ -322,186 +297,75 @@ export default function Profile() {
     currentRole === 'Alumni' ? alumniProfile.profile_picture_url : null;
 
   return (
-    <div
-      style={{
-        minHeight: 'calc(100vh - 56px)',
-        backgroundColor: '#f5f6f8',
-        padding: '14px 16px 28px',
-        fontFamily: 'Arial, Helvetica, sans-serif',
-        color: '#252525',
-      }}
-    >
-      <div style={{ maxWidth: '980px', margin: '0 auto' }}>
-        <div style={{ marginBottom: '12px' }}>
-          <div
-            style={{
-              fontSize: '10.5px',
-              fontWeight: '700',
-              color: '#d99b00',
-              letterSpacing: '1.2px',
-              textTransform: 'uppercase',
-              marginBottom: '2px',
-            }}
-          >
+    <div className="min-h-[calc(100vh-56px)] bg-slate-100 px-3 py-4 pb-8 text-slate-900">
+      <div className="max-w-2xl mx-auto">
+        <div className="mb-3 px-1">
+          <div className="text-[10px] font-extrabold text-amber-600 tracking-widest uppercase">
             AlumniBridge
           </div>
-          <h1 style={{ margin: 0, color: '#202f68', fontSize: '23px', fontWeight: '700' }}>
-            My Profile
-          </h1>
-          <p style={{ margin: '2px 0 0', color: '#747d8c', fontSize: '12px' }}>
+          <h1 className="m-0 text-[#202f68] text-2xl font-extrabold">My Profile</h1>
+          <p className="m-0 mt-0.5 text-slate-500 text-xs">
             Manage your personal and professional information.
           </p>
         </div>
 
         {successMessage && (
-          <div
-            style={{
-              marginBottom: '10px',
-              padding: '8px 12px',
-              backgroundColor: '#eef9f0',
-              border: '1px solid #b8dfbf',
-              color: '#277b35',
-              borderRadius: '4px',
-              fontSize: '12px',
-              fontWeight: '600',
-            }}
-          >
+          <div className="mb-3 px-3 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
             ✓ {successMessage}
           </div>
         )}
 
         {error && (
-          <div
-            style={{
-              marginBottom: '10px',
-              padding: '8px 12px',
-              backgroundColor: '#fff2f2',
-              border: '1px solid #edc5c5',
-              color: '#b42318',
-              borderRadius: '4px',
-              fontSize: '12px',
-              fontWeight: '600',
-            }}
-          >
+          <div className="mb-3 px-3 py-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
             {error}
           </div>
         )}
 
-        <div
-          style={{
-            backgroundColor: '#fff',
-            border: '1px solid #dfe3ea',
-            borderRadius: '5px',
-            boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
-          }}
-        >
-          <div style={{ height: '4px', backgroundColor: '#f4c400' }} />
+        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+          <div className="h-1 bg-[#f4c400]" />
 
-          <div
-            className="profile-header-responsive"
-            style={{
-              padding: '14px 18px',
-              borderBottom: '1px solid #e4e7ed',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: '12px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+          {/* Header */}
+          <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
               {profilePicture ? (
                 <img
                   src={profilePicture}
                   alt={displayName}
-                  style={{
-                    width: '56px',
-                    height: '56px',
-                    minWidth: '56px',
-                    borderRadius: '50%',
-                    objectFit: 'cover',
-                    border: '3px solid #edf1f8',
-                  }}
+                  className="w-14 h-14 rounded-full object-cover border-2 border-slate-200 shrink-0"
                 />
               ) : (
-                <div
-                  style={{
-                    width: '56px',
-                    height: '56px',
-                    minWidth: '56px',
-                    borderRadius: '50%',
-                    backgroundColor: '#202f68',
-                    border: '3px solid #edf1f8',
-                    color: '#fff',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: '21px',
-                    fontWeight: '700',
-                  }}
-                >
+                <div className="w-14 h-14 rounded-full bg-[#202f68] border-2 border-slate-200 text-white flex items-center justify-center text-xl font-extrabold shrink-0">
                   {displayName ? displayName.charAt(0).toUpperCase() : 'U'}
                 </div>
               )}
 
-              <div style={{ minWidth: 0 }}>
-                <div
-                  style={{
-                    display: 'inline-block',
-                    padding: '2px 7px',
-                    backgroundColor: '#eef2f8',
-                    color: '#202f68',
-                    fontSize: '9.5px',
-                    fontWeight: '700',
-                    letterSpacing: '0.6px',
-                    textTransform: 'uppercase',
-                    borderRadius: '3px',
-                    marginBottom: '3px',
-                  }}
-                >
+              <div className="min-w-0">
+                <span className="inline-block px-2 py-0.5 rounded bg-blue-50 text-[#202f68] text-[10px] font-extrabold uppercase tracking-wider mb-1">
                   {currentRole}
-                </div>
-                <h2
-                  style={{
-                    margin: 0,
-                    color: '#202f68',
-                    fontSize: '18px',
-                    fontWeight: '700',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
+                </span>
+                <h2 className="m-0 text-[#202f68] text-lg font-extrabold truncate">
                   {displayName}
                 </h2>
-                <p style={{ margin: '2px 0 0', color: '#717b89', fontSize: '12px' }}>
-                  {displaySubtitle}
-                </p>
+                <p className="m-0 text-slate-500 text-xs truncate">{displaySubtitle}</p>
               </div>
             </div>
 
             <button
               type="button"
-              className="profile-edit-btn"
               onClick={() => setIsEditing(!isEditing)}
-              style={{
-                flexShrink: 0,
-                padding: '7px 13px',
-                backgroundColor: isEditing ? '#eef1f5' : '#202f68',
-                color: isEditing ? '#202f68' : '#fff',
-                border: isEditing ? '1px solid #cbd2dc' : '1px solid #202f68',
-                borderRadius: '4px',
-                fontSize: '11.5px',
-                fontWeight: '700',
-                cursor: 'pointer',
-              }}
+              className={`w-full sm:w-auto min-h-[42px] px-4 rounded-lg text-xs font-extrabold transition ${
+                isEditing
+                  ? 'bg-slate-100 text-[#202f68] border border-slate-300'
+                  : 'bg-[#202f68] text-white'
+              }`}
             >
               {isEditing ? 'Cancel' : 'Edit Profile'}
             </button>
           </div>
 
-          <form onSubmit={handleSave} style={{ padding: '14px 18px 18px' }}>
+          <form onSubmit={handleSave} className="p-4">
             {currentRole === 'Student' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div className="flex flex-col gap-4">
                 <ProfileSection title="About" subtitle="Tell others about your interests and abilities.">
                   <EditableField
                     label="Headline"
@@ -543,7 +407,7 @@ export default function Profile() {
             )}
 
             {currentRole === 'Faculty' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div className="flex flex-col gap-4">
                 <ProfileSection
                   title="Professional Information"
                   subtitle="Your qualifications and professional contact."
@@ -577,23 +441,12 @@ export default function Profile() {
             )}
 
             {currentRole === 'Alumni' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div
-                  style={{
-                    padding: '8px 12px',
-                    backgroundColor: '#fffbeb',
-                    border: '1px solid #fde68a',
-                    borderRadius: '4px',
-                    fontSize: '11.5px',
-                    color: '#78350f',
-                    lineHeight: 1.4,
-                  }}
-                >
+              <div className="flex flex-col gap-4">
+                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
                   <strong>Directory Visibility Rule:</strong>{' '}
-                  <span style={{ color: '#b42318', fontWeight: 700 }}>* Compulsory</span> fields
-                  are required to appear in the <strong>Alumni Directory</strong>;{' '}
-                  <span style={{ color: '#475569', fontWeight: 700 }}>Optional</span> fields can be
-                  filled anytime.
+                  <span className="text-red-700 font-bold">* Compulsory</span> fields are required to
+                  appear in the <strong>Alumni Directory</strong>;{' '}
+                  <span className="text-slate-700 font-bold">Optional</span> fields can be filled anytime.
                 </div>
 
                 <ProfileSection
@@ -652,7 +505,7 @@ export default function Profile() {
             )}
 
             {isAdminRole && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div className="flex flex-col gap-4">
                 <ProfileSection
                   title="Contact Information"
                   subtitle="Update your administrator contact details."
@@ -716,46 +569,17 @@ export default function Profile() {
             )}
 
             {isEditing && (
-              <div
-                className="profile-actions-row"
-                style={{
-                  marginTop: '14px',
-                  paddingTop: '12px',
-                  borderTop: '1px solid #e3e6eb',
-                  display: 'flex',
-                  justifyContent: 'flex-end',
-                  gap: '8px',
-                }}
-              >
+              <div className="mt-4 pt-3 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsEditing(false)}
-                  style={{
-                    padding: '8px 15px',
-                    backgroundColor: '#fff',
-                    color: '#4b5563',
-                    border: '1px solid #cbd2dc',
-                    borderRadius: '4px',
-                    fontSize: '12px',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                  }}
+                  className="min-h-[44px] px-4 rounded-lg bg-white text-slate-700 border border-slate-300 text-xs font-bold"
                 >
                   Cancel
                 </button>
-
                 <button
                   type="submit"
-                  style={{
-                    padding: '8px 18px',
-                    backgroundColor: '#55b957',
-                    color: '#fff',
-                    border: 'none',
-                    borderRadius: '4px',
-                    fontSize: '12px',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                  }}
+                  className="min-h-[44px] px-5 rounded-lg bg-[#55b957] text-white text-xs font-extrabold"
                 >
                   Save Changes
                 </button>
@@ -764,32 +588,15 @@ export default function Profile() {
           </form>
         </div>
 
+        {/* Change Password (Student & Faculty) */}
         {(currentRole === 'Student' || currentRole === 'Faculty') && (
-          <div
-            style={{
-              marginTop: '12px',
-              backgroundColor: '#fff',
-              border: '1px solid #dfe3ea',
-              borderRadius: '5px',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-            }}
-          >
-            <div style={{ height: '4px', backgroundColor: '#f4c400' }} />
-            <div style={{ padding: '14px 18px' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: '12px',
-                  flexWrap: 'wrap',
-                }}
-              >
+          <div className="mt-3 bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+            <div className="h-1 bg-[#f4c400]" />
+            <div className="p-4">
+              <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h3 style={{ margin: '0 0 2px', color: '#202f68', fontSize: '15px' }}>
-                    Change Password
-                  </h3>
-                  <p style={{ margin: 0, color: '#7a8391', fontSize: '11.5px' }}>
+                  <h3 className="m-0 text-[#202f68] text-sm font-bold">Change Password</h3>
+                  <p className="m-0 text-slate-500 text-xs">
                     Update your account password securely.
                   </p>
                 </div>
@@ -797,59 +604,29 @@ export default function Profile() {
                 <button
                   type="button"
                   onClick={() => setShowPasswordForm(!showPasswordForm)}
-                  style={{
-                    padding: '7px 13px',
-                    backgroundColor: showPasswordForm ? '#eef1f5' : '#202f68',
-                    color: showPasswordForm ? '#202f68' : '#fff',
-                    border: showPasswordForm ? '1px solid #cbd2dc' : 'none',
-                    borderRadius: '4px',
-                    fontSize: '11.5px',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                  }}
+                  className={`min-h-[40px] px-3.5 rounded-lg text-xs font-bold shrink-0 ${
+                    showPasswordForm
+                      ? 'bg-slate-100 text-[#202f68] border border-slate-300'
+                      : 'bg-[#202f68] text-white'
+                  }`}
                 >
-                  {showPasswordForm ? 'Cancel' : 'Change Password'}
+                  {showPasswordForm ? 'Cancel' : 'Change'}
                 </button>
               </div>
 
               {showPasswordForm && (
                 <form
                   onSubmit={handlePasswordChange}
-                  style={{
-                    marginTop: '12px',
-                    paddingTop: '12px',
-                    borderTop: '1px solid #e4e7ed',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '9px',
-                  }}
+                  className="mt-3 pt-3 border-t border-slate-200 flex flex-col gap-2.5"
                 >
                   {pwMessage && (
-                    <div
-                      style={{
-                        padding: '8px 11px',
-                        backgroundColor: '#eef9f0',
-                        border: '1px solid #b8dfbf',
-                        color: '#277b35',
-                        fontSize: '12px',
-                        borderRadius: '4px',
-                      }}
-                    >
+                    <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
                       ✓ {pwMessage}
                     </div>
                   )}
 
                   {pwError && (
-                    <div
-                      style={{
-                        padding: '8px 11px',
-                        backgroundColor: '#fff2f2',
-                        border: '1px solid #edc5c5',
-                        color: '#b42318',
-                        fontSize: '12px',
-                        borderRadius: '4px',
-                      }}
-                    >
+                    <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
                       {pwError}
                     </div>
                   )}
@@ -873,18 +650,7 @@ export default function Profile() {
                   <button
                     type="submit"
                     disabled={pwSubmitting}
-                    style={{
-                      marginTop: '2px',
-                      padding: '9px',
-                      backgroundColor: '#55b957',
-                      color: '#fff',
-                      border: 'none',
-                      borderRadius: '4px',
-                      fontSize: '12px',
-                      fontWeight: '700',
-                      cursor: pwSubmitting ? 'not-allowed' : 'pointer',
-                      opacity: pwSubmitting ? 0.6 : 1,
-                    }}
+                    className="min-h-[44px] rounded-lg bg-[#55b957] text-white text-xs font-extrabold disabled:opacity-60"
                   >
                     {pwSubmitting ? 'Updating...' : 'Update Password'}
                   </button>
@@ -893,40 +659,41 @@ export default function Profile() {
             </div>
           </div>
         )}
-      </div>
 
-      <style>
-        {`
-          @media (max-width: 650px) {
-            .profile-header-responsive {
-              flex-direction: column !important;
-              align-items: stretch !important;
-            }
-            .profile-edit-btn {
-              width: 100%;
-              text-align: center;
-            }
-            .profile-field-row {
-              flex-direction: column !important;
-              align-items: stretch !important;
-              gap: 5px !important;
-              padding: 7px 10px !important;
-            }
-            .profile-field-label-col {
-              min-width: 0 !important;
-            }
-            .profile-field-value-read {
-              text-align: left !important;
-            }
-            .profile-actions-row {
-              flex-direction: column-reverse !important;
-            }
-            .profile-actions-row button {
-              width: 100%;
-            }
-          }
-        `}
-      </style>
+        {/* AI Preferences (Preview shell for Mentor Recommendation & Weekly Updates) */}
+        <div className="mt-3 bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-blue-700">
+            AI Preferences (Preview)
+          </div>
+          <h3 className="m-0 mt-0.5 text-sm font-bold text-[#202f68]">
+            Mentorship &amp; Weekly Updates
+          </h3>
+          <div className="mt-3 flex flex-col gap-2.5 text-xs">
+            <label className="flex items-center justify-between min-h-[42px] cursor-pointer gap-3">
+              <span className="font-semibold text-slate-700">
+                Include me in Mentor Recommendations
+              </span>
+              <input
+                type="checkbox"
+                checked={mentorOptIn}
+                onChange={e => setMentorOptIn(e.target.checked)}
+                className="w-5 h-5 accent-[#202f68] shrink-0"
+              />
+            </label>
+            <label className="flex items-center justify-between min-h-[42px] cursor-pointer gap-3">
+              <span className="font-semibold text-slate-700">
+                Receive Weekly Updates digest
+              </span>
+              <input
+                type="checkbox"
+                checked={weeklyDigestOptIn}
+                onChange={e => setWeeklyDigestOptIn(e.target.checked)}
+                className="w-5 h-5 accent-[#202f68] shrink-0"
+              />
+            </label>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -934,20 +701,13 @@ export default function Profile() {
 function ProfileSection({ title, subtitle, children }) {
   return (
     <section>
-      <div style={{ marginBottom: '6px' }}>
-        <h3 style={{ margin: 0, color: '#202f68', fontSize: '13.5px', fontWeight: '700' }}>
-          {title}
-        </h3>
+      <div className="mb-1.5">
+        <h3 className="m-0 text-[#202f68] text-sm font-bold">{title}</h3>
         {subtitle && (
-          <p style={{ margin: '1px 0 0', color: '#8a929f', fontSize: '11px' }}>
-            {subtitle}
-          </p>
+          <p className="m-0 mt-0.5 text-slate-500 text-[11px]">{subtitle}</p>
         )}
       </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-        {children}
-      </div>
+      <div className="flex flex-col gap-1.5">{children}</div>
     </section>
   );
 }
@@ -965,43 +725,23 @@ function EditableField({
 }) {
   return (
     <div
-      className="profile-field-row"
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        minHeight: '38px',
-        padding: '5px 10px',
-        backgroundColor: isEditing ? '#fafbfc' : '#f7f8fa',
-        border: '1px solid #e1e5eb',
-        borderRadius: '4px',
-        gap: '10px',
-      }}
+      className={`flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3 px-3 py-2 rounded-lg border border-slate-200 ${
+        isEditing ? 'bg-slate-50' : 'bg-slate-50/70'
+      }`}
     >
-      <div
-        className="profile-field-label-col"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '5px',
-          minWidth: '205px',
-          flexWrap: 'wrap',
-        }}
-      >
-        <span style={{ color: '#687282', fontSize: '12px', fontWeight: '600' }}>
+      <div className="flex items-center gap-1.5 sm:min-w-[190px] flex-wrap">
+        <span className="text-slate-600 text-xs font-semibold">
           {label}
-          {required && <span style={{ color: '#b42318', marginLeft: '2px' }}>*</span>}
+          {required && <span className="text-red-700 ml-0.5">*</span>}
         </span>
 
         {badge && (
           <span
-            style={{
-              fontSize: '9.5px',
-              fontWeight: '700',
-              padding: '1.5px 5px',
-              borderRadius: '3px',
-              backgroundColor: badge === 'Compulsory' ? '#fee2e2' : '#eef2f8',
-              color: badge === 'Compulsory' ? '#b42318' : '#475569',
-            }}
+            className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded ${
+              badge === 'Compulsory'
+                ? 'bg-red-100 text-red-700'
+                : 'bg-blue-50 text-slate-600'
+            }`}
           >
             {badge}
           </span>
@@ -1015,31 +755,13 @@ function EditableField({
           value={value || ''}
           placeholder={placeholder || ''}
           onChange={onChange}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            padding: '6px 9px',
-            backgroundColor: '#fff',
-            border: '1px solid #cbd3df',
-            borderRadius: '4px',
-            color: '#20252d',
-            fontSize: '12px',
-            outline: 'none',
-            boxSizing: 'border-box',
-          }}
+          className="flex-1 min-w-0 px-2.5 py-2 bg-white border border-slate-300 rounded-md text-[16px] text-slate-900 outline-none"
         />
       ) : (
         <span
-          className="profile-field-value-read"
-          style={{
-            flex: 1,
-            minWidth: 0,
-            color: highlight ? '#202f68' : '#303640',
-            fontSize: '12.5px',
-            fontWeight: highlight ? '700' : '500',
-            textAlign: 'right',
-            wordBreak: 'break-word',
-          }}
+          className={`flex-1 min-w-0 text-xs sm:text-right break-words ${
+            highlight ? 'text-[#202f68] font-bold' : 'text-slate-800 font-medium'
+          }`}
         >
           {value || '—'}
         </span>
@@ -1056,70 +778,22 @@ function PasswordInput({ placeholder, value, onChange }) {
       required
       value={value}
       onChange={onChange}
-      style={{
-        width: '100%',
-        boxSizing: 'border-box',
-        padding: '9px 11px',
-        backgroundColor: '#fff',
-        border: '1px solid #cbd3df',
-        borderRadius: '4px',
-        color: '#20252d',
-        fontSize: '12px',
-        outline: 'none',
-      }}
+      className="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-lg text-[16px] text-slate-900 outline-none"
     />
   );
 }
 
 function ErrorScreen({ message }) {
   return (
-    <div
-      style={{
-        minHeight: 'calc(100vh - 56px)',
-        backgroundColor: '#f5f6f8',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-        fontFamily: 'Arial, Helvetica, sans-serif',
-      }}
-    >
-      <div
-        style={{
-          width: '100%',
-          maxWidth: '400px',
-          backgroundColor: '#fff',
-          border: '1px solid #e1e4ea',
-          borderTop: '4px solid #f4c400',
-          borderRadius: '5px',
-          padding: '22px',
-          textAlign: 'center',
-          boxShadow: '0 3px 10px rgba(0,0,0,0.05)',
-        }}
-      >
-        <div
-          style={{
-            width: '44px',
-            height: '44px',
-            margin: '0 auto 10px',
-            borderRadius: '50%',
-            backgroundColor: '#fff0f0',
-            color: '#c62828',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: '20px',
-            fontWeight: '700',
-          }}
-        >
+    <div className="min-h-[calc(100vh-56px)] bg-slate-100 flex items-center justify-center p-4">
+      <div className="w-full max-w-sm bg-white border border-slate-200 border-t-4 border-t-[#f4c400] rounded-xl p-6 text-center shadow-sm">
+        <div className="w-11 h-11 mx-auto mb-3 rounded-full bg-red-50 text-red-700 flex items-center justify-center text-xl font-extrabold">
           !
         </div>
-        <h3 style={{ margin: '0 0 6px', color: '#202f68', fontSize: '16px' }}>
+        <h3 className="m-0 mb-1 text-[#202f68] text-base font-extrabold">
           Profile Unavailable
         </h3>
-        <p style={{ margin: 0, color: '#777f8d', fontSize: '12.5px' }}>
-          {message}
-        </p>
+        <p className="m-0 text-slate-500 text-xs">{message}</p>
       </div>
     </div>
   );
