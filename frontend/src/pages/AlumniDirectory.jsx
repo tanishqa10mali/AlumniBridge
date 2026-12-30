@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api';
 
-// Same department list — DO NOT CHANGE
 const DEPARTMENTS = [
   { code: 'CSE', label: 'CSE – Computer Science and Engineering' },
   { code: 'CSIT', label: 'CSIT – Computer Science and Information Technology' },
@@ -15,13 +14,12 @@ const DEPARTMENTS = [
   { code: 'Civil', label: 'Civil – Civil Engineering' },
 ];
 
-const DEPARTMENT_LABELS = Object.fromEntries(
-  DEPARTMENTS.map(d => [d.code, d.label])
-);
+const DEPARTMENT_LABELS = Object.fromEntries(DEPARTMENTS.map((d) => [d.code, d.label]));
 
-export default function AlumniDirectory() {
+export default function AlumniDirectory({ mode = 'directory' }) {
   const navigate = useNavigate();
 
+  const [viewMode, setViewMode] = useState(mode === 'mentors' ? 'mentors' : 'directory');
   const [alumniList, setAlumniList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -38,21 +36,21 @@ export default function AlumniDirectory() {
   const [modalLoading, setModalLoading] = useState(false);
 
   useEffect(() => {
+    setViewMode(mode === 'mentors' ? 'mentors' : 'directory');
+  }, [mode]);
+
+  useEffect(() => {
     fetchAlumniFromBackend();
   }, []);
 
   const fetchAlumniFromBackend = async () => {
     setLoading(true);
     setError('');
-
     try {
       const res = await api.get('/alumni/directory');
       setAlumniList(res.data.data || []);
     } catch (err) {
-      setError(
-        err.response?.data?.error ||
-        'Failed to load alumni directory.'
-      );
+      setError(err.response?.data?.error || 'Failed to load alumni directory.');
     } finally {
       setLoading(false);
     }
@@ -63,818 +61,267 @@ export default function AlumniDirectory() {
       setSelectedAlumni(null);
       return;
     }
-
     setModalLoading(true);
-
     api
       .get(`/alumni/profile/${selectedAlumniId}`)
-      .then(res => setSelectedAlumni(res.data.data))
+      .then((res) => setSelectedAlumni(res.data.data))
       .catch(() => setSelectedAlumni(null))
       .finally(() => setModalLoading(false));
   }, [selectedAlumniId]);
 
   const uniqueValues = (key) =>
-    [...new Set(
-      alumniList
-        .map(a => a[key])
-        .filter(Boolean)
-    )].sort();
+    [...new Set(alumniList.map((a) => a[key]).filter(Boolean))].sort();
 
-  const batchOptions = [
-    ...new Set(
-      alumniList
-        .map(a => a.batch_year)
-        .filter(Boolean)
-    )
-  ].sort((a, b) => b - a);
-
+  const batchOptions = [...new Set(alumniList.map((a) => a.batch_year).filter(Boolean))].sort(
+    (a, b) => b - a
+  );
   const jobFieldOptions = uniqueValues('job_field');
   const locationOptions = uniqueValues('location');
   const companyOptions = uniqueValues('current_company');
 
-  const filteredAlumni = alumniList.filter(alumni => {
+  const filteredAlumni = alumniList.filter((alumni) => {
     const term = searchTerm.toLowerCase();
-
     const matchesSearch =
       alumni.full_name.toLowerCase().includes(term) ||
-      (alumni.job_title || '').toLowerCase().includes(term);
-
-    const matchesDept =
-      selectedDept === 'All' ||
-      alumni.department === selectedDept;
-
-    const matchesBatch =
-      selectedBatch === 'All' ||
-      String(alumni.batch_year) === String(selectedBatch);
-
-    const matchesJobField =
-      selectedJobField === 'All' ||
-      alumni.job_field === selectedJobField;
-
-    const matchesLocation =
-      selectedLocation === 'All' ||
-      alumni.location === selectedLocation;
-
-    const matchesCompany =
-      selectedCompany === 'All' ||
-      alumni.current_company === selectedCompany;
+      (alumni.job_title || '').toLowerCase().includes(term) ||
+      (alumni.expertise || '').toLowerCase().includes(term);
 
     return (
       matchesSearch &&
-      matchesDept &&
-      matchesBatch &&
-      matchesJobField &&
-      matchesLocation &&
-      matchesCompany
+      (selectedDept === 'All' || alumni.department === selectedDept) &&
+      (selectedBatch === 'All' || String(alumni.batch_year) === String(selectedBatch)) &&
+      (selectedJobField === 'All' || alumni.job_field === selectedJobField) &&
+      (selectedLocation === 'All' || alumni.location === selectedLocation) &&
+      (selectedCompany === 'All' || alumni.current_company === selectedCompany)
     );
   });
 
   const handleMessage = (alumni) => {
     navigate('/messages', {
-      state: {
-        contactEmail: alumni.email,
-        contactName: alumni.full_name
-      }
+      state: { contactEmail: alumni.email, contactName: alumni.full_name },
     });
-
     setSelectedAlumniId(null);
   };
 
   return (
-    <div
-      style={{
-        minHeight: '100vh',
-        background: '#f5f6f8',
-        color: '#172033',
-        fontFamily: 'Arial, Helvetica, sans-serif'
-      }}
-    >
-
-      {/* =====================================================
-          PAGE HEADER
-      ===================================================== */}
-
-      <section
-        style={{
-          background: '#202f68',
-          color: '#fff',
-          padding: '18px 20px',
-          borderBottom: '4px solid #f4c400'
-        }}
-      >
-        <div
-          style={{
-            maxWidth: '1280px',
-            margin: '0 auto'
-          }}
-        >
-          <h1
-            style={{
-              margin: 0,
-              fontSize: '26px',
-              fontWeight: '800',
-              letterSpacing: '-0.3px'
-            }}
-          >
-            Alumni Directory
+    <div className="min-h-screen bg-slate-100 text-slate-900 pb-6">
+      <section className="bg-[#202f68] text-white px-4 py-4 border-b-4 border-[#f4c400]">
+        <div className="max-w-4xl mx-auto">
+          <h1 className="m-0 text-xl font-extrabold">
+            {viewMode === 'mentors' ? 'Mentor Recommendations' : 'Alumni Directory'}
           </h1>
-
-          <p
-            style={{
-              margin: '4px 0 0',
-              maxWidth: '780px',
-              color: '#dbe3f5',
-              fontSize: '12.5px',
-              lineHeight: '1.35'
-            }}
-          >
-            Discover and connect with graduates of Rajarambapu Institute
-            of Technology across different departments, industries and
-            locations.
+          <p className="mt-1 text-xs text-blue-100">
+            {viewMode === 'mentors'
+              ? 'AI Mentor Recommendation shell — connect with RIT alumni by domain & batch.'
+              : 'Discover and connect with RIT graduates across departments and cities.'}
           </p>
+
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => setViewMode('directory')}
+              className={`min-h-[38px] px-3.5 rounded-full text-xs font-bold ${
+                viewMode === 'directory' ? 'bg-[#f4c400] text-slate-900' : 'bg-white/15 text-white'
+              }`}
+            >
+              Directory
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('mentors')}
+              className={`min-h-[38px] px-3.5 rounded-full text-xs font-bold ${
+                viewMode === 'mentors' ? 'bg-[#f4c400] text-slate-900' : 'bg-white/15 text-white'
+              }`}
+            >
+              ✨ Mentor Matches
+            </button>
+          </div>
         </div>
       </section>
 
+      <main className="max-w-4xl mx-auto px-3 pt-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-3 mb-3 shadow-sm">
+          <input
+            type="text"
+            placeholder="Search by name, role, or expertise..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-[16px] outline-none"
+          />
 
-      {/* =====================================================
-          MAIN CONTENT
-      ===================================================== */}
-
-      <main
-        style={{
-          maxWidth: '1280px',
-          margin: '0 auto',
-          padding: '12px 20px 22px'
-        }}
-      >
-
-        {/* =================================================
-            SEARCH + FILTERS
-        ================================================= */}
-
-        <div
-          style={{
-            background: '#fff',
-            border: '1px solid #d9dde7',
-            borderRadius: '6px',
-            padding: '10px 14px',
-            marginBottom: '12px',
-            boxShadow: '0 2px 6px rgba(0,0,0,0.04)'
-          }}
-        >
-
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '7px',
-              marginBottom: '8px'
-            }}
-          >
-            <div
-              style={{
-                width: '4px',
-                height: '16px',
-                background: '#f4c400'
-              }}
-            />
-
-            <h2
-              style={{
-                margin: 0,
-                fontSize: '15px',
-                color: '#202f68'
-              }}
-            >
-              Find Alumni
-            </h2>
-          </div>
-
-
-          {/* Search */}
-
-          <div style={{ marginBottom: '8px' }}>
-            <input
-              type="text"
-              placeholder="Search by alumni name or job title..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              style={{
-                width: '100%',
-                boxSizing: 'border-box',
-                padding: '7px 11px',
-                border: '1px solid #cbd1dc',
-                borderRadius: '5px',
-                background: '#fff',
-                color: '#172033',
-                fontSize: '12.5px',
-                outline: 'none'
-              }}
-            />
-          </div>
-
-
-          {/* Filters */}
-
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns:
-                'repeat(auto-fit, minmax(150px, 1fr))',
-              gap: '7px'
-            }}
-          >
-
+          <div className="mt-2.5 flex gap-2 overflow-x-auto pb-1">
             <FilterSelect
               value={selectedDept}
               onChange={setSelectedDept}
-              options={DEPARTMENTS.map(d => ({
-                value: d.code,
-                label: d.code
-              }))}
-              placeholder="All Departments"
+              options={DEPARTMENTS.map((d) => ({ value: d.code, label: d.code }))}
+              placeholder="All Depts"
             />
-
             <FilterSelect
               value={selectedBatch}
               onChange={setSelectedBatch}
-              options={batchOptions.map(y => ({
-                value: y,
-                label: y
-              }))}
+              options={batchOptions.map((y) => ({ value: y, label: `Batch ${y}` }))}
               placeholder="All Batches"
             />
-
             <FilterSelect
               value={selectedJobField}
               onChange={setSelectedJobField}
-              options={jobFieldOptions.map(v => ({
-                value: v,
-                label: v
-              }))}
-              placeholder="All Job Fields"
+              options={jobFieldOptions.map((v) => ({ value: v, label: v }))}
+              placeholder="All Fields"
             />
-
             <FilterSelect
               value={selectedLocation}
               onChange={setSelectedLocation}
-              options={locationOptions.map(v => ({
-                value: v,
-                label: v
-              }))}
-              placeholder="All Locations"
+              options={locationOptions.map((v) => ({ value: v, label: v }))}
+              placeholder="All Cities"
             />
-
             <FilterSelect
               value={selectedCompany}
               onChange={setSelectedCompany}
-              options={companyOptions.map(v => ({
-                value: v,
-                label: v
-              }))}
+              options={companyOptions.map((v) => ({ value: v, label: v }))}
               placeholder="All Companies"
             />
-
           </div>
-
         </div>
 
-
-        {/* =================================================
-            RESULT COUNT
-        ================================================= */}
-
         {!loading && !error && (
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: '8px'
-            }}
-          >
-            <div>
-              <span
-                style={{
-                  fontSize: '12.5px',
-                  fontWeight: 'bold',
-                  color: '#202f68'
-                }}
-              >
-                Alumni Directory
-              </span>
-
-              <span
-                style={{
-                  marginLeft: '7px',
-                  fontSize: '11.5px',
-                  color: '#6b7280'
-                }}
-              >
-                {filteredAlumni.length} alumni found
-              </span>
-            </div>
+          <div className="mb-2 px-1 text-xs font-bold text-[#202f68]">
+            {filteredAlumni.length} {viewMode === 'mentors' ? 'mentor candidates' : 'alumni found'}
           </div>
         )}
-
-
-        {/* =================================================
-            LOADING
-        ================================================= */}
 
         {loading && (
-          <div
-            style={{
-              background: '#fff',
-              border: '1px solid #d9dde7',
-              borderRadius: '6px',
-              padding: '24px 14px',
-              textAlign: 'center'
-            }}
-          >
-            <div
-              style={{
-                fontSize: '13px',
-                color: '#5d6677'
-              }}
-            >
-              Loading alumni directory...
-            </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-6 text-center text-sm text-slate-500">
+            Loading alumni directory...
           </div>
         )}
 
-
-        {/* =================================================
-            ERROR
-        ================================================= */}
-
         {error && (
-          <div
-            style={{
-              background: '#fff',
-              border: '1px solid #e6b8b8',
-              borderLeft: '5px solid #c62828',
-              borderRadius: '5px',
-              padding: '10px 12px',
-              color: '#a32020',
-              fontSize: '12.5px',
-              marginBottom: '10px'
-            }}
-          >
+          <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-xs font-semibold text-red-700 mb-3">
             {error}
           </div>
         )}
 
+        {!loading && !error && filteredAlumni.length === 0 && (
+          <div className="bg-white border border-slate-200 rounded-xl p-6 text-center">
+            <div className="text-2xl mb-1">🔎</div>
+            <h3 className="m-0 text-sm font-bold text-[#202f68]">No Alumni Found</h3>
+            <p className="mt-1 text-xs text-slate-500">Try clearing a filter or search term.</p>
+          </div>
+        )}
 
-        {/* =================================================
-            NO RESULTS
-        ================================================= */}
-
-        {!loading &&
-          !error &&
-          filteredAlumni.length === 0 && (
-            <div
-              style={{
-                background: '#fff',
-                border: '1px solid #d9dde7',
-                borderRadius: '6px',
-                padding: '24px 14px',
-                textAlign: 'center'
-              }}
-            >
+        {!loading && !error && filteredAlumni.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {filteredAlumni.map((alumni) => (
               <div
-                style={{
-                  fontSize: '26px',
-                  marginBottom: '6px'
-                }}
+                key={alumni.alumni_id}
+                onClick={() => setSelectedAlumniId(alumni.alumni_id)}
+                className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm active:scale-[0.99] cursor-pointer"
               >
-                🔎
-              </div>
-
-              <h3
-                style={{
-                  margin: '0 0 3px',
-                  color: '#202f68',
-                  fontSize: '15px'
-                }}
-              >
-                No Alumni Found
-              </h3>
-
-              <p
-                style={{
-                  margin: 0,
-                  color: '#707887',
-                  fontSize: '12px'
-                }}
-              >
-                No alumni match your selected filters.
-              </p>
-            </div>
-          )}
-
-
-        {/* =================================================
-            ALUMNI CARDS
-        ================================================= */}
-
-        {!loading &&
-          !error &&
-          filteredAlumni.length > 0 && (
-
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns:
-                  'repeat(auto-fill, minmax(265px, 1fr))',
-                gap: '10px'
-              }}
-            >
-
-              {filteredAlumni.map((alumni) => (
-
-                <div
-                  key={alumni.alumni_id}
-                  onClick={() =>
-                    setSelectedAlumniId(alumni.alumni_id)
-                  }
-                  style={{
-                    background: '#fff',
-                    border: '1px solid #d9dde7',
-                    borderRadius: '6px',
-                    padding: '11px 12px',
-                    cursor: 'pointer',
-                    transition:
-                      'transform 0.16s, box-shadow 0.16s, border-color 0.16s',
-                    boxShadow:
-                      '0 2px 5px rgba(0,0,0,0.04)'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform =
-                      'translateY(-2px)';
-                    e.currentTarget.style.boxShadow =
-                      '0 5px 14px rgba(0,0,0,0.09)';
-                    e.currentTarget.style.borderColor =
-                      '#202f68';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform =
-                      'translateY(0)';
-                    e.currentTarget.style.boxShadow =
-                      '0 2px 5px rgba(0,0,0,0.04)';
-                    e.currentTarget.style.borderColor =
-                      '#d9dde7';
-                  }}
-                >
-
-                  {/* Card Top */}
-
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '9px',
-                      marginBottom: '7px'
-                    }}
-                  >
-
-                    <Avatar
-                      url={alumni.profile_picture_url}
-                      name={alumni.full_name}
-                      size={40}
-                      fontSize={15}
-                    />
-
-                    <div style={{ minWidth: 0 }}>
-
-                      <h3
-                        style={{
-                          margin: '0 0 2px',
-                          fontSize: '14px',
-                          color: '#202f68',
-                          fontWeight: '700',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis'
-                        }}
-                      >
-                        {alumni.full_name}
-                      </h3>
-
-                      <span
-                        style={{
-                          display: 'inline-block',
-                          background: '#f4c400',
-                          color: '#202f68',
-                          padding: '1.5px 6px',
-                          borderRadius: '3px',
-                          fontSize: '9.5px',
-                          fontWeight: 'bold'
-                        }}
-                      >
+                <div className="flex items-center gap-3">
+                  <Avatar url={alumni.profile_picture_url} name={alumni.full_name} size={44} fontSize={16} />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="m-0 text-sm font-bold text-[#202f68] truncate">{alumni.full_name}</h3>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded bg-[#f4c400] text-[#202f68] text-[10px] font-extrabold">
                         Batch {alumni.batch_year}
                       </span>
-
+                      {viewMode === 'mentors' && (
+                        <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-bold">
+                          Match slot
+                        </span>
+                      )}
                     </div>
-
                   </div>
-
-
-                  {/* Job */}
-
-                  {alumni.job_title && (
-                    <p
-                      style={{
-                        margin: '0 0 1px',
-                        color: '#333d50',
-                        fontSize: '12px',
-                        fontWeight: 'bold'
-                      }}
-                    >
-                      {alumni.job_title}
-                    </p>
-                  )}
-
-                  {alumni.current_company && (
-                    <p
-                      style={{
-                        margin: '0 0 4px',
-                        color: '#1d5ca8',
-                        fontSize: '11.5px',
-                        fontWeight: '600'
-                      }}
-                    >
-                      {alumni.current_company}
-                    </p>
-                  )}
-
-                  <p
-                    style={{
-                      margin: '0 0 7px',
-                      color: '#697386',
-                      fontSize: '11px',
-                      lineHeight: '1.25'
-                    }}
-                  >
-                    {DEPARTMENT_LABELS[alumni.department] ||
-                      alumni.department}
-                  </p>
-
-
-                  {/* View Button */}
-
-                  <div
-                    style={{
-                      borderTop: '1px solid #edf0f4',
-                      paddingTop: '6px',
-                      color: '#202f68',
-                      fontSize: '11.5px',
-                      fontWeight: 'bold',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center'
-                    }}
-                  >
-                    <span>View Profile</span>
-                    <span style={{ fontSize: '13px' }}>
-                      →
-                    </span>
-                  </div>
-
                 </div>
 
-              ))}
+                {alumni.job_title && (
+                  <p className="mt-2 mb-0 text-xs font-bold text-slate-800">{alumni.job_title}</p>
+                )}
+                {alumni.current_company && (
+                  <p className="mt-0.5 mb-0 text-xs font-semibold text-blue-700">{alumni.current_company}</p>
+                )}
+                <p className="mt-1 mb-0 text-[11px] text-slate-500 line-clamp-1">
+                  {DEPARTMENT_LABELS[alumni.department] || alumni.department}
+                </p>
 
-            </div>
-          )}
-
+                <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-[#202f68]">
+                  <span>{viewMode === 'mentors' ? 'View Mentor Profile' : 'View Profile'}</span>
+                  <span>→</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </main>
 
-
-      {/* =====================================================
-          DETAILED ALUMNI MODAL
-      ===================================================== */}
-
       {selectedAlumniId && (
-
         <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(13, 24, 53, 0.72)',
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            zIndex: 1000,
-            padding: '16px',
-            backdropFilter: 'blur(3px)'
-          }}
+          className="fixed inset-0 z-[1000] bg-slate-900/70 flex items-end sm:items-center justify-center"
           onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setSelectedAlumniId(null);
-            }
+            if (e.target === e.currentTarget) setSelectedAlumniId(null);
           }}
         >
-
-          <div
-            style={{
-              background: '#fff',
-              width: '100%',
-              maxWidth: '500px',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              borderRadius: '7px',
-              position: 'relative',
-              boxShadow: '0 20px 60px rgba(0,0,0,0.3)'
-            }}
-          >
-
-            {/* Modal Header */}
-
-            <div
-              style={{
-                background: '#202f68',
-                color: '#fff',
-                padding: '22px',
-                textAlign: 'center',
-                borderBottom: '5px solid #f4c400',
-                position: 'relative'
-              }}
-            >
-
+          <div className="w-full sm:max-w-lg max-h-[90vh] overflow-y-auto bg-white rounded-t-2xl sm:rounded-xl shadow-2xl">
+            <div className="bg-[#202f68] text-white p-5 text-center border-b-4 border-[#f4c400] relative">
               <button
+                type="button"
                 onClick={() => setSelectedAlumniId(null)}
-                style={{
-                  position: 'absolute',
-                  right: '14px',
-                  top: '12px',
-                  background: 'rgba(255,255,255,0.12)',
-                  border: 'none',
-                  color: '#fff',
-                  width: '30px',
-                  height: '30px',
-                  borderRadius: '50%',
-                  cursor: 'pointer',
-                  fontSize: '15px'
-                }}
+                className="absolute right-3 top-3 w-9 h-9 rounded-full bg-white/15 text-white font-bold"
               >
                 ✕
               </button>
 
-
               {modalLoading || !selectedAlumni ? (
-
-                <p
-                  style={{
-                    margin: 0,
-                    padding: '24px 0',
-                    color: '#dbe3f5'
-                  }}
-                >
-                  {modalLoading
-                    ? 'Loading profile...'
-                    : 'Could not load this profile.'}
+                <p className="m-0 py-6 text-blue-100 text-sm">
+                  {modalLoading ? 'Loading profile...' : 'Could not load this profile.'}
                 </p>
-
               ) : (
-
                 <>
-                  <Avatar
-                    url={selectedAlumni.profile_picture_url}
-                    name={selectedAlumni.full_name}
-                    size={76}
-                    fontSize={28}
-                  />
-
-                  <h2
-                    style={{
-                      margin: '10px 0 4px',
-                      fontSize: '21px'
-                    }}
-                  >
-                    {selectedAlumni.full_name}
-                  </h2>
-
+                  <div className="flex justify-center">
+                    <Avatar
+                      url={selectedAlumni.profile_picture_url}
+                      name={selectedAlumni.full_name}
+                      size={72}
+                      fontSize={26}
+                    />
+                  </div>
+                  <h2 className="mt-2.5 mb-0 text-lg font-extrabold">{selectedAlumni.full_name}</h2>
                   {selectedAlumni.job_title && (
-                    <p
-                      style={{
-                        margin: '0 0 4px',
-                        color: '#dbe3f5',
-                        fontSize: '13px'
-                      }}
-                    >
-                      {selectedAlumni.job_title}
-                    </p>
+                    <p className="mt-0.5 mb-0 text-xs text-blue-100">{selectedAlumni.job_title}</p>
                   )}
-
                   {selectedAlumni.current_company && (
-                    <p
-                      style={{
-                        margin: 0,
-                        color: '#f4c400',
-                        fontWeight: 'bold',
-                        fontSize: '13px'
-                      }}
-                    >
+                    <p className="mt-0.5 mb-0 text-xs font-bold text-[#f4c400]">
                       {selectedAlumni.current_company}
                     </p>
                   )}
                 </>
-
               )}
-
             </div>
 
-
-            {/* Modal Body */}
-
             {!modalLoading && selectedAlumni && (
-
-              <div style={{ padding: '20px' }}>
-
-                {/* Basic Tags */}
-
-                <div
-                  style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: '6px',
-                    marginBottom: '16px'
-                  }}
-                >
-
-                  <Tag>
-                    Batch {selectedAlumni.batch_year}
-                  </Tag>
-
-                  {selectedAlumni.location && (
-                    <Tag>
-                      📍 {selectedAlumni.location}
-                    </Tag>
-                  )}
-
+              <div className="p-4">
+                <div className="flex flex-wrap gap-1.5 mb-3">
+                  <Tag>Batch {selectedAlumni.batch_year}</Tag>
+                  {selectedAlumni.location && <Tag>📍 {selectedAlumni.location}</Tag>}
                 </div>
 
-
-                {/* Personal */}
-
                 <DetailSection title="Personal Information">
-
-                  <DetailRow
-                    label="Native Place"
-                    value={selectedAlumni.native_place}
-                  />
-
-                  <DetailRow
-                    label="Phone"
-                    value={selectedAlumni.phone_number}
-                  />
-
-                  <DetailRow
-                    label="Email"
-                    value={selectedAlumni.email}
-                    last
-                  />
-
+                  <DetailRow label="Native Place" value={selectedAlumni.native_place} />
+                  <DetailRow label="Phone" value={selectedAlumni.phone_number} />
+                  <DetailRow label="Email" value={selectedAlumni.email} last />
                 </DetailSection>
-
-
-                {/* Academic */}
 
                 <DetailSection title="Academic Information">
-
                   <DetailRow
                     label="Department"
-                    value={
-                      DEPARTMENT_LABELS[
-                        selectedAlumni.department
-                      ] || selectedAlumni.department
-                    }
+                    value={DEPARTMENT_LABELS[selectedAlumni.department] || selectedAlumni.department}
                   />
-
-                  <DetailRow
-                    label="Batch Year"
-                    value={selectedAlumni.batch_year}
-                    last
-                  />
-
+                  <DetailRow label="Batch Year" value={selectedAlumni.batch_year} last />
                 </DetailSection>
 
-
-                {/* Professional */}
-
                 <DetailSection title="Professional Information">
-
-                  <DetailRow
-                    label="Job Field"
-                    value={selectedAlumni.job_field}
-                  />
-
-                  <DetailRow
-                    label="Location"
-                    value={selectedAlumni.location}
-                  />
-
+                  <DetailRow label="Job Field" value={selectedAlumni.job_field} />
+                  <DetailRow label="Location" value={selectedAlumni.location} />
                   <DetailRow
                     label="Experience"
                     value={
@@ -883,300 +330,97 @@ export default function AlumniDirectory() {
                         : null
                     }
                   />
-
-                  <DetailRow
-                    label="Past Company"
-                    value={selectedAlumni.past_company}
-                  />
-
-                  <DetailRow
-                    label="Expertise"
-                    value={selectedAlumni.expertise}
-                  />
-
-                  {selectedAlumni.linkedin_url ? (
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        padding: '9px 0'
-                      }}
-                    >
-                      <span
-                        style={{
-                          color: '#687386',
-                          fontSize: '13px'
-                        }}
-                      >
-                        LinkedIn
-                      </span>
-
-                      <a
-                        href={
-                          selectedAlumni.linkedin_url.startsWith('http')
-                            ? selectedAlumni.linkedin_url
-                            : `https://${selectedAlumni.linkedin_url}`
-                        }
-                        target="_blank"
-                        rel="noreferrer"
-                        style={{
-                          color: '#1d5ca8',
-                          fontWeight: 'bold',
-                          fontSize: '13px',
-                          textDecoration: 'none'
-                        }}
-                      >
-                        View Profile →
-                      </a>
-                    </div>
-
-                  ) : (
-
-                    <DetailRow
-                      label="LinkedIn"
-                      value={null}
-                      last
-                    />
-
-                  )}
-
+                  <DetailRow label="Past Company" value={selectedAlumni.past_company} />
+                  <DetailRow label="Expertise" value={selectedAlumni.expertise} />
+                  <DetailRow label="LinkedIn" value={selectedAlumni.linkedin_url} last />
                 </DetailSection>
 
-
-                {/* Message */}
-
                 <button
+                  type="button"
                   onClick={() => handleMessage(selectedAlumni)}
-                  style={{
-                    width: '100%',
-                    padding: '11px',
-                    background: '#55b957',
-                    color: '#fff',
-                    border: 'none',
-                    borderRadius: '4px',
-                    cursor: 'pointer',
-                    fontSize: '13px',
-                    fontWeight: 'bold',
-                    marginTop: '4px',
-                    transition: 'background 0.2s'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background =
-                      '#46a948';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background =
-                      '#55b957';
-                  }}
+                  className="w-full min-h-[46px] rounded-lg bg-[#55b957] text-white text-sm font-bold"
                 >
-                  💬 Direct Message{' '}
-                  {selectedAlumni.full_name.split(' ')[0]}
+                  💬 Direct Message {selectedAlumni.full_name.split(' ')[0]}
                 </button>
-
               </div>
-
             )}
-
           </div>
-
         </div>
-
       )}
-
     </div>
   );
 }
 
-
-/* =========================================================
-   FILTER SELECT
-========================================================= */
-
-function FilterSelect({
-  value,
-  onChange,
-  options,
-  placeholder
-}) {
+function FilterSelect({ value, onChange, options, placeholder }) {
   return (
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      style={{
-        width: '100%',
-        padding: '6.5px 9px',
-        border: '1px solid #cbd1dc',
-        borderRadius: '5px',
-        background: '#fff',
-        color: '#293246',
-        fontSize: '12px',
-        outline: 'none',
-        cursor: 'pointer'
-      }}
+      className="shrink-0 min-h-[38px] px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700"
     >
       <option value="All">{placeholder}</option>
-
-      {options.map(option => (
-        <option
-          key={option.value}
-          value={option.value}
-        >
-          {option.label}
+      {options.map((opt) => (
+        <option key={opt.value} value={opt.value}>
+          {opt.label}
         </option>
       ))}
     </select>
   );
 }
 
-
-/* =========================================================
-   DETAIL SECTION
-========================================================= */
-
 function DetailSection({ title, children }) {
   return (
-    <div style={{ marginBottom: '16px' }}>
-
-      <h3
-        style={{
-          margin: '0 0 8px',
-          color: '#202f68',
-          fontSize: '12px',
-          fontWeight: 'bold',
-          textTransform: 'uppercase',
-          letterSpacing: '0.7px',
-          borderBottom: '2px solid #f4c400',
-          paddingBottom: '5px'
-        }}
-      >
+    <div className="mb-3">
+      <h3 className="m-0 mb-1.5 pb-1 text-[11px] font-extrabold uppercase tracking-wider text-[#202f68] border-b-2 border-[#f4c400]">
         {title}
       </h3>
-
-      <div
-        style={{
-          border: '1px solid #e0e4eb',
-          borderRadius: '5px',
-          padding: '2px 12px',
-          background: '#fafbfc'
-        }}
-      >
-        {children}
-      </div>
-
+      <div className="border border-slate-200 rounded-lg px-3 bg-slate-50">{children}</div>
     </div>
   );
 }
-
-
-/* =========================================================
-   DETAIL ROW
-========================================================= */
 
 function DetailRow({ label, value, last }) {
   return (
     <div
-      style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'flex-start',
-        gap: '12px',
-        padding: '8px 0',
-        borderBottom: last
-          ? 'none'
-          : '1px solid #e7eaf0',
-        fontSize: '13px'
-      }}
+      className={`flex justify-between gap-3 py-2 text-xs ${
+        last ? '' : 'border-b border-slate-200'
+      }`}
     >
-      <span
-        style={{
-          color: '#687386',
-          minWidth: '90px'
-        }}
-      >
-        {label}
-      </span>
-
-      <span
-        style={{
-          color: '#202938',
-          fontWeight: '600',
-          textAlign: 'right',
-          wordBreak: 'break-word'
-        }}
-      >
-        {value || '—'}
-      </span>
+      <span className="text-slate-500">{label}</span>
+      <span className="font-semibold text-slate-800 text-right break-all">{value || '—'}</span>
     </div>
   );
 }
 
-
-/* =========================================================
-   AVATAR
-========================================================= */
-
-function Avatar({
-  url,
-  name,
-  size,
-  fontSize
-}) {
+function Avatar({ url, name, size, fontSize }) {
   const style = {
     width: `${size}px`,
     height: `${size}px`,
-    borderRadius: '50%',
-    background: '#202f68',
-    color: '#fff',
-    border: '2px solid #f4c400',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    fontWeight: 'bold',
     fontSize: `${fontSize}px`,
-    overflow: 'hidden',
-    flexShrink: 0
   };
-
   if (url) {
     return (
       <img
         src={url}
         alt={name}
-        style={{
-          ...style,
-          objectFit: 'cover'
-        }}
+        style={style}
+        className="rounded-full object-cover border-2 border-[#f4c400] shrink-0"
       />
     );
   }
-
   return (
-    <div style={style}>
+    <div
+      style={style}
+      className="rounded-full bg-[#202f68] text-white border-2 border-[#f4c400] flex items-center justify-center font-bold shrink-0"
+    >
       {name ? name.charAt(0) : 'U'}
     </div>
   );
 }
 
-
-/* =========================================================
-   TAG
-========================================================= */
-
 function Tag({ children }) {
   return (
-    <span
-      style={{
-        background: '#eef2f8',
-        color: '#34415b',
-        border: '1px solid #d6dce7',
-        padding: '4px 9px',
-        borderRadius: '3px',
-        fontSize: '11px',
-        fontWeight: '600'
-      }}
-    >
+    <span className="px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700">
       {children}
     </span>
   );

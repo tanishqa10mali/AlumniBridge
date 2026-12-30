@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api from '../api';
 
 const DEPARTMENTS = [
@@ -13,23 +14,22 @@ const DEPARTMENTS = [
   { code: 'Civil', label: 'Civil – Civil Engineering' },
 ];
 
-const OFFICIAL_EVENT_TYPES = [
-  'General',
-  'Webinar',
-  'Reunion',
-  'Workshop',
-  'Networking',
-  'Placement Drive',
-];
+const ROLE_POST_TYPES = {
+  'Main Admin': ['Event', 'Achievement'],
+  'Department Admin': ['Event', 'Achievement'],
+  Alumni: ['Job', 'Internship', 'Achievement'],
+  Student: ['Achievement'],
+  Faculty: ['Achievement'],
+};
 
-const ALUMNI_POST_TYPES = ['Job', 'Internship'];
+const ALUMNI_OPPORTUNITY_TYPES = ['Job', 'Internship'];
 
 const EMPTY_POST_FORM = {
   title: '',
   description: '',
   event_date: '',
   location: '',
-  event_type: 'Reunion',
+  event_type: 'Achievement',
   apply_link: '',
   target_role: 'All',
   target_department: '',
@@ -41,24 +41,43 @@ const EMPTY_POST_FORM = {
 const inputStyle = {
   width: '100%',
   boxSizing: 'border-box',
-  padding: '8px 10px',
-  borderRadius: '4px',
+  padding: '10px 12px',
+  borderRadius: '8px',
   border: '1px solid #cbd1dc',
   backgroundColor: '#ffffff',
   color: '#172033',
-  fontSize: '12.5px',
+  fontSize: '16px',
   outline: 'none',
 };
 
 const labelStyle = {
   display: 'block',
-  fontSize: '11.5px',
+  fontSize: '12px',
   fontWeight: '700',
   color: '#475569',
   marginBottom: '4px',
 };
 
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const commaIdx = result.indexOf(',');
+      resolve({
+        mimeType: file.type || 'image/jpeg',
+        base64: commaIdx >= 0 ? result.slice(commaIdx + 1) : result,
+        previewUrl: result,
+      });
+    };
+    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function Events() {
+  const [searchParams, setSearchParams] = useSearchParams();
+
   const currentUser = (() => {
     try {
       return JSON.parse(localStorage.getItem('user') || '{}');
@@ -68,23 +87,30 @@ export default function Events() {
   })();
 
   const role = currentUser.role || 'Student';
-  const isAdmin = role === 'Main Admin' || role === 'Department Admin';
-  const isAlumni = role === 'Alumni';
-  const canPost = isAdmin || isAlumni;
+  const allowedPostTypes = ROLE_POST_TYPES[role] || ['Achievement'];
+  const defaultPostType = allowedPostTypes[0];
+  const canPost = Boolean(ROLE_POST_TYPES[role]);
 
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
-  const [activeTab, setActiveTab] = useState('all'); // 'all' | 'events' | 'jobs'
+  const [activeTab, setActiveTab] = useState('all');
 
   const [showModal, setShowModal] = useState(false);
   const [postForm, setPostForm] = useState({
     ...EMPTY_POST_FORM,
-    event_type: isAlumni ? 'Job' : 'Reunion',
+    event_type: defaultPostType,
   });
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+
+  // Post Assistant multimodal state
+  const [aiNotes, setAiNotes] = useState('');
+  const [aiImage, setAiImage] = useState(null); // { name, mimeType, base64, previewUrl }
+  const [aiDraft, setAiDraft] = useState(null);
+  const [aiReasons, setAiReasons] = useState([]);
+  const [aiLoading, setAiLoading] = useState(false);
 
   const fetchEvents = useCallback(async () => {
     setLoading(true);
@@ -103,18 +129,101 @@ export default function Events() {
     fetchEvents();
   }, [fetchEvents]);
 
-  const openPostModal = () => {
+  const openPostModal = useCallback(() => {
     setFormError('');
+    setAiDraft(null);
+    setAiReasons([]);
+    setAiImage(null);
+    setAiNotes('');
     setPostForm({
       ...EMPTY_POST_FORM,
-      event_type: isAlumni ? 'Job' : 'Reunion',
+      event_type: defaultPostType,
+      target_role: role === 'Alumni' ? 'Student' : 'All',
+      target_department: currentUser.department || '',
     });
     setShowModal(true);
-  };
+  }, [defaultPostType, role, currentUser.department]);
+
+  useEffect(() => {
+    if (searchParams.get('new') === '1' && canPost) {
+      openPostModal();
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, canPost, openPostModal, setSearchParams]);
 
   const handlePostChange = (e) => {
     const { name, value } = e.target;
-    setPostForm(prev => ({ ...prev, [name]: value }));
+    setPostForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleImageChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) {
+      setAiImage(null);
+      return;
+    }
+    setFormError('');
+    if (file.size > 4 * 1024 * 1024) {
+      setFormError('Image must be 4 MB or smaller.');
+      return;
+    }
+    try {
+      const parsed = await fileToBase64(file);
+      setAiImage({ name: file.name, ...parsed });
+    } catch (err) {
+      setFormError(err.message);
+    }
+  };
+
+  const handleGenerateDraft = async () => {
+    setFormError('');
+    setAiLoading(true);
+    try {
+      const res = await api.post('/ai/post-assistant/draft', {
+        notes: aiNotes,
+        title: postForm.title,
+        event_date: postForm.event_date,
+        location: postForm.location,
+        event_type: postForm.event_type,
+        apply_link: postForm.apply_link,
+        target_role: postForm.target_role,
+        target_department: postForm.target_department,
+        target_year: postForm.target_year,
+        target_location: postForm.target_location,
+        target_job_field: postForm.target_job_field,
+        image_base64: aiImage?.base64 || undefined,
+        image_mime_type: aiImage?.mimeType || undefined,
+      });
+
+      const draft = res.data?.data?.draft || null;
+      const serverAllowed = res.data?.data?.allowed_post_types || allowedPostTypes;
+      setAiDraft(draft);
+      setAiReasons(res.data?.reasons || []);
+
+      if (draft) {
+        const safeType = serverAllowed.includes(draft.event_type)
+          ? draft.event_type
+          : serverAllowed[0];
+        setPostForm((prev) => ({
+          ...prev,
+          title: draft.title || prev.title,
+          description: draft.description || prev.description,
+          event_date: draft.event_date || prev.event_date,
+          location: draft.location || prev.location,
+          event_type: safeType,
+          target_role: draft.target_role || prev.target_role,
+          target_department: draft.target_department ?? prev.target_department,
+        }));
+      }
+    } catch (err) {
+      setFormError(
+        err.response?.data?.reasons?.[0] ||
+          err.response?.data?.error ||
+          'Failed to generate AI draft.'
+      );
+    } finally {
+      setAiLoading(false);
+    }
   };
 
   const handleCreatePost = async (e) => {
@@ -124,7 +233,13 @@ export default function Events() {
     setSubmitting(true);
 
     try {
-      const res = await api.post('/events', postForm);
+      const payload = {
+        ...postForm,
+        event_type: allowedPostTypes.includes(postForm.event_type)
+          ? postForm.event_type
+          : defaultPostType,
+      };
+      const res = await api.post('/events', payload);
       setShowModal(false);
       setStatusMessage(res.data.message || 'Posted successfully!');
       await fetchEvents();
@@ -142,45 +257,37 @@ export default function Events() {
     try {
       const res = await api.delete(`/events/${eventId}`);
       setStatusMessage(res.data.message || 'Post deleted.');
-      setEvents(prev => prev.filter(ev => ev.event_id !== eventId));
+      setEvents((prev) => prev.filter((ev) => ev.event_id !== eventId));
       setTimeout(() => setStatusMessage(''), 3000);
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to delete post.');
     }
   };
 
+  const achievementItems = events.filter((ev) => ev.event_type === 'Achievement');
+  const opportunityItems = events.filter((ev) => ALUMNI_OPPORTUNITY_TYPES.includes(ev.event_type));
   const eventItems = events.filter(
-    ev => !ALUMNI_POST_TYPES.includes(ev.event_type)
-  );
-  const jobItems = events.filter(
-    ev => ALUMNI_POST_TYPES.includes(ev.event_type)
+    (ev) => ev.event_type !== 'Achievement' && !ALUMNI_OPPORTUNITY_TYPES.includes(ev.event_type)
   );
 
   const visibleItems =
     activeTab === 'events'
       ? eventItems
       : activeTab === 'jobs'
-      ? jobItems
+      ? opportunityItems
+      : activeTab === 'achievements'
+      ? achievementItems
       : events;
 
   const formatDate = (dateStr) => {
     if (!dateStr) return '';
     const d = new Date(`${dateStr}T00:00:00`);
     if (Number.isNaN(d.getTime())) return dateStr;
-    return d.toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
+    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   };
 
   const formatAudience = (ev) => {
-    const parts = [];
-    if (ev.target_role && ev.target_role !== 'All') {
-      parts.push(ev.target_role);
-    } else {
-      parts.push('All Roles');
-    }
+    const parts = [ev.target_role && ev.target_role !== 'All' ? ev.target_role : 'All Roles'];
     if (ev.target_department) parts.push(`Dept: ${ev.target_department}`);
     if (ev.target_year) parts.push(`Batch: ${ev.target_year}`);
     if (ev.target_location) parts.push(`City: ${ev.target_location}`);
@@ -189,37 +296,14 @@ export default function Events() {
   };
 
   return (
-    <div
-      style={{
-        minHeight: 'calc(100vh - 56px)',
-        backgroundColor: '#f5f6f8',
-        color: '#172033',
-        padding: '14px 16px 28px',
-        fontFamily: 'Arial, Helvetica, sans-serif',
-      }}
-    >
-      <div style={{ maxWidth: '1120px', margin: '0 auto' }}>
-        {/* TOP GOLD BAR + COMPACT NAVY HEADER */}
-        <div style={{ height: '4px', backgroundColor: '#f4c400' }} />
-        <div
-          style={{
-            backgroundColor: '#202f68',
-            color: '#ffffff',
-            padding: '16px 20px',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: '12px',
-            flexWrap: 'wrap',
-            boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
-          }}
-        >
-          <div>
-            <h1 style={{ margin: 0, fontSize: '23px', fontWeight: '800' }}>
-              Events &amp; Opportunities
-            </h1>
-            <p style={{ margin: '3px 0 0', fontSize: '12.5px', color: '#dbe3f5' }}>
-              Official institute events and job / internship opportunities shared by alumni.
+    <div className="min-h-screen bg-slate-100 text-slate-900 pb-6">
+      <div className="max-w-3xl mx-auto px-3 pt-3">
+        <div className="h-1 bg-[#f4c400] rounded-t-md" />
+        <div className="bg-[#202f68] text-white px-4 py-4 rounded-b-lg flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="m-0 text-xl font-extrabold">Events &amp; Opportunities</h1>
+            <p className="mt-1 text-xs text-blue-100">
+              Role access ({role}): {allowedPostTypes.join(', ')}
             </p>
           </div>
 
@@ -227,93 +311,43 @@ export default function Events() {
             <button
               type="button"
               onClick={openPostModal}
-              style={{
-                backgroundColor: '#f4c400',
-                color: '#172033',
-                border: 'none',
-                borderRadius: '4px',
-                padding: '8px 14px',
-                fontSize: '12.5px',
-                fontWeight: '700',
-                cursor: 'pointer',
-              }}
+              className="shrink-0 min-h-[44px] px-3.5 py-2 rounded-lg bg-[#f4c400] text-slate-900 text-xs font-extrabold"
             >
-              + Post Event
+              + Post
             </button>
           )}
         </div>
 
-        {/* ALERTS */}
         {statusMessage && (
-          <div
-            style={{
-              marginTop: '10px',
-              padding: '9px 13px',
-              backgroundColor: '#eef9f0',
-              border: '1px solid #b8dfbf',
-              color: '#216b39',
-              borderRadius: '4px',
-              fontSize: '12.5px',
-              fontWeight: '600',
-            }}
-          >
+          <div className="mt-3 px-3 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
             ✓ {statusMessage}
           </div>
         )}
 
         {error && (
-          <div
-            style={{
-              marginTop: '10px',
-              padding: '9px 13px',
-              backgroundColor: '#fff1f1',
-              border: '1px solid #efcaca',
-              color: '#b42318',
-              borderRadius: '4px',
-              fontSize: '12.5px',
-              fontWeight: '600',
-            }}
-          >
+          <div className="mt-3 px-3 py-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
             {error}
           </div>
         )}
 
-        {/* COMPACT FILTER TABS */}
-        <div
-          style={{
-            marginTop: '12px',
-            backgroundColor: '#ffffff',
-            border: '1px solid #dfe3ea',
-            borderRadius: '5px',
-            padding: '0 14px',
-            display: 'flex',
-            gap: '20px',
-            alignItems: 'center',
-            overflowX: 'auto',
-          }}
-        >
+        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
           {[
             { id: 'all', label: `All (${events.length})` },
             { id: 'events', label: `Events (${eventItems.length})` },
-            { id: 'jobs', label: `Jobs & Internships (${jobItems.length})` },
-          ].map(tab => {
+            { id: 'jobs', label: `Jobs & Internships (${opportunityItems.length})` },
+            { id: 'achievements', label: `Achievements (${achievementItems.length})` },
+          ].map((tab) => {
             const active = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  borderBottom: active ? '2.5px solid #f4c400' : '2.5px solid transparent',
-                  padding: '9px 2px',
-                  fontSize: '12.5px',
-                  fontWeight: active ? '700' : '600',
-                  color: active ? '#172033' : '#64748b',
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                }}
+                className={`shrink-0 min-h-[40px] px-4 rounded-full text-xs font-bold border transition ${
+                  active
+                    ? 'bg-[#202f68] text-white border-[#202f68]'
+                    : 'bg-white text-slate-600 border-slate-200'
+                }`}
               >
                 {tab.label}
               </button>
@@ -321,255 +355,182 @@ export default function Events() {
           })}
         </div>
 
-        {/* LIST AREA */}
-        <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div className="mt-3 flex flex-col gap-3">
           {loading ? (
-            <div
-              style={{
-                backgroundColor: '#ffffff',
-                border: '1px solid #dfe3ea',
-                borderRadius: '5px',
-                padding: '24px',
-                textAlign: 'center',
-                fontSize: '13px',
-                color: '#64748b',
-              }}
-            >
-              Loading events &amp; opportunities...
+            <div className="bg-white border border-slate-200 rounded-xl p-6 text-center text-sm text-slate-500">
+              Loading posts...
             </div>
           ) : visibleItems.length === 0 ? (
-            <div
-              style={{
-                backgroundColor: '#ffffff',
-                border: '1px solid #dfe3ea',
-                borderRadius: '5px',
-                padding: '24px',
-                textAlign: 'center',
-                fontSize: '13px',
-                color: '#64748b',
-              }}
-            >
-              No upcoming posts in this category.
+            <div className="bg-white border border-slate-200 rounded-xl p-6 text-center text-sm text-slate-500">
+              No posts in this category.
             </div>
           ) : (
-            visibleItems.map(ev => (
-              <div
+            visibleItems.map((ev) => (
+              <article
                 key={ev.event_id}
-                style={{
-                  backgroundColor: '#ffffff',
-                  border: '1px solid #dfe3ea',
-                  borderRadius: '5px',
-                  padding: '12px 16px',
-                  boxShadow: '0 1px 4px rgba(0,0,0,0.03)',
-                }}
+                className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm"
               >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'flex-start',
-                    gap: '10px',
-                  }}
-                >
-                  <div style={{ minWidth: 0 }}>
-                    <h2
-                      style={{
-                        margin: 0,
-                        fontSize: '16px',
-                        fontWeight: '700',
-                        color: '#202f68',
-                      }}
-                    >
-                      {ev.title}
-                    </h2>
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        gap: '14px',
-                        marginTop: '5px',
-                        fontSize: '12px',
-                        color: '#475569',
-                      }}
-                    >
-                      <span>📅 {formatDate(ev.event_date)}</span>
-                      <span>📍 {ev.location}</span>
-                    </div>
-
-                    <div
-                      style={{
-                        marginTop: '4px',
-                        fontSize: '11.5px',
-                        fontWeight: '700',
-                        color: '#1d5ca8',
-                      }}
-                    >
-                      Audience: {formatAudience(ev)}
-                    </div>
-
-                    {ev.description && (
-                      <p
-                        style={{
-                          margin: '6px 0 0',
-                          fontSize: '12.5px',
-                          color: '#334155',
-                          lineHeight: 1.4,
-                        }}
-                      >
-                        {ev.description}
-                      </p>
-                    )}
-
-                    {ev.apply_link && (
-                      <div style={{ marginTop: '6px' }}>
-                        <a
-                          href={ev.apply_link}
-                          target="_blank"
-                          rel="noreferrer"
-                          style={{
-                            fontSize: '12px',
-                            fontWeight: '700',
-                            color: '#1d5ca8',
-                            textDecoration: 'none',
-                          }}
-                        >
-                          Apply / View Link →
-                        </a>
-                      </div>
-                    )}
-                  </div>
-
-                  <span
-                    style={{
-                      flexShrink: 0,
-                      backgroundColor: '#f1f5f9',
-                      color: '#334155',
-                      border: '1px solid #cbd5e1',
-                      borderRadius: '4px',
-                      padding: '3px 9px',
-                      fontSize: '11px',
-                      fontWeight: '700',
-                    }}
-                  >
+                <div className="flex items-start justify-between gap-2">
+                  <h2 className="m-0 text-base font-bold text-[#202f68] leading-snug">{ev.title}</h2>
+                  <span className="shrink-0 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700">
                     {ev.event_type}
                   </span>
                 </div>
 
-                <div
-                  style={{
-                    marginTop: '10px',
-                    paddingTop: '8px',
-                    borderTop: '1px solid #f1f5f9',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: '10px',
-                  }}
-                >
-                  <span style={{ fontSize: '11.5px', color: '#64748b' }}>
-                    Posted by <strong style={{ color: '#334155' }}>{ev.posted_by_name}</strong> ·{' '}
-                    {ev.posted_by_role}
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+                  <span>📅 {formatDate(ev.event_date)}</span>
+                  <span>📍 {ev.location}</span>
+                </div>
+
+                <div className="mt-1.5 text-[11px] font-bold text-blue-700">
+                  Audience: {formatAudience(ev)}
+                </div>
+
+                {ev.description && (
+                  <p className="mt-2 text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                    {ev.description}
+                  </p>
+                )}
+
+                {ev.apply_link && (
+                  <a
+                    href={ev.apply_link}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-block mt-2 text-xs font-bold text-blue-700"
+                  >
+                    Apply / View Link →
+                  </a>
+                )}
+
+                <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-slate-500 truncate">
+                    By <strong className="text-slate-700">{ev.posted_by_name}</strong> · {ev.posted_by_role}
                   </span>
 
                   {ev.can_delete && (
                     <button
                       type="button"
                       onClick={() => handleDeleteEvent(ev.event_id)}
-                      style={{
-                        backgroundColor: '#fff5f5',
-                        color: '#c62828',
-                        border: '1px solid #f5c2c7',
-                        borderRadius: '4px',
-                        padding: '4px 10px',
-                        fontSize: '11.5px',
-                        fontWeight: '700',
-                        cursor: 'pointer',
-                      }}
+                      className="min-h-[36px] px-3 rounded-lg bg-red-50 text-red-700 border border-red-200 text-xs font-bold"
                     >
                       Delete
                     </button>
                   )}
                 </div>
-              </div>
+              </article>
             ))
           )}
         </div>
       </div>
 
-      {/* CREATE EVENT / OPENING MODAL */}
       {showModal && (
         <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(15, 23, 42, 0.65)',
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            zIndex: 1000,
-            padding: '14px',
-          }}
+          className="fixed inset-0 z-[1000] bg-slate-900/65 flex items-end sm:items-center justify-center"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowModal(false);
           }}
         >
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              width: '100%',
-              maxWidth: '520px',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              borderRadius: '6px',
-              borderTop: '4px solid #f4c400',
-              padding: '18px',
-              boxShadow: '0 16px 40px rgba(0,0,0,0.25)',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '12px',
-              }}
-            >
-              <h2 style={{ margin: 0, fontSize: '17px', color: '#202f68' }}>
-                {isAlumni ? 'Post Job / Internship' : 'Post Event'}
+          <div className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-white rounded-t-2xl sm:rounded-xl border-t-4 border-[#f4c400] p-4 pb-8 shadow-2xl">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="m-0 text-base font-extrabold text-[#202f68]">
+                Create Post ({role})
               </h2>
               <button
                 type="button"
                 onClick={() => setShowModal(false)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  fontSize: '16px',
-                  cursor: 'pointer',
-                  color: '#64748b',
-                }}
+                className="w-10 h-10 rounded-full text-slate-500 font-bold"
               >
                 ✕
               </button>
             </div>
 
-            {formError && (
-              <div
-                style={{
-                  marginBottom: '10px',
-                  padding: '8px 10px',
-                  backgroundColor: '#fff1f1',
-                  border: '1px solid #efcaca',
-                  color: '#b42318',
-                  borderRadius: '4px',
-                  fontSize: '12px',
-                }}
+            {/* Role-Gated Post Assistant */}
+            <div className="mb-4 p-3 rounded-xl bg-blue-50/70 border border-blue-200">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <span className="text-xs font-extrabold text-[#202f68]">
+                  ✨ Post Assistant (Poster + Caption)
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
+                  Draft Only
+                </span>
+              </div>
+
+              <label style={labelStyle}>Poster / Certificate / Flyer Image</label>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                onChange={handleImageChange}
+                className="w-full text-xs text-slate-700 mb-2"
+              />
+
+              {aiImage?.previewUrl && (
+                <div className="mb-2 flex items-center gap-2.5 bg-white p-2 rounded-lg border border-blue-100">
+                  <img
+                    src={aiImage.previewUrl}
+                    alt={aiImage.name}
+                    className="w-12 h-12 rounded object-cover shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-slate-800 truncate">{aiImage.name}</div>
+                    <button
+                      type="button"
+                      onClick={() => setAiImage(null)}
+                      className="text-[11px] font-bold text-red-600"
+                    >
+                      Remove image
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <textarea
+                rows={2}
+                value={aiNotes}
+                onChange={(e) => setAiNotes(e.target.value)}
+                placeholder="Optional notes (role, batch, venue, prize, deadline)..."
+                style={inputStyle}
+              />
+
+              <button
+                type="button"
+                disabled={aiLoading}
+                onClick={handleGenerateDraft}
+                className="mt-2 w-full min-h-[42px] rounded-lg bg-[#202f68] text-white text-xs font-bold disabled:opacity-60"
               >
+                {aiLoading ? 'Generating Draft...' : 'Generate AI Caption & Fill Form'}
+              </button>
+
+              {aiDraft && aiReasons.length > 0 && (
+                <div className="mt-2 text-[11px] text-slate-600">
+                  {aiReasons.join(' ')}
+                </div>
+              )}
+            </div>
+
+            {formError && (
+              <div className="mb-3 p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
                 {formError}
               </div>
             )}
 
-            <form onSubmit={handleCreatePost} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <form onSubmit={handleCreatePost} className="flex flex-col gap-3">
+              <div>
+                <label style={labelStyle}>Section / Post Type ({role}) *</label>
+                <select
+                  name="event_type"
+                  value={postForm.event_type}
+                  onChange={handlePostChange}
+                  style={inputStyle}
+                >
+                  {allowedPostTypes.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div>
                 <label style={labelStyle}>Title *</label>
                 <input
@@ -582,7 +543,7 @@ export default function Events() {
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label style={labelStyle}>Date *</label>
                   <input
@@ -594,25 +555,6 @@ export default function Events() {
                     required
                   />
                 </div>
-
-                <div>
-                  <label style={labelStyle}>Type *</label>
-                  <select
-                    name="event_type"
-                    value={postForm.event_type}
-                    onChange={handlePostChange}
-                    style={inputStyle}
-                  >
-                    {(isAlumni ? ALUMNI_POST_TYPES : OFFICIAL_EVENT_TYPES).map(t => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div>
                   <label style={labelStyle}>Location / Venue *</label>
                   <input
@@ -624,32 +566,32 @@ export default function Events() {
                     required
                   />
                 </div>
-
-                <div>
-                  <label style={labelStyle}>Apply / Registration Link</label>
-                  <input
-                    type="url"
-                    name="apply_link"
-                    placeholder="https://..."
-                    value={postForm.apply_link}
-                    onChange={handlePostChange}
-                    style={inputStyle}
-                  />
-                </div>
               </div>
 
               <div>
-                <label style={labelStyle}>Description</label>
-                <textarea
-                  name="description"
-                  rows={2}
-                  value={postForm.description}
+                <label style={labelStyle}>Apply / Registration Link</label>
+                <input
+                  type="url"
+                  name="apply_link"
+                  placeholder="https://..."
+                  value={postForm.apply_link}
                   onChange={handlePostChange}
-                  style={{ ...inputStyle, resize: 'vertical' }}
+                  style={inputStyle}
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+              <div>
+                <label style={labelStyle}>Caption / Description</label>
+                <textarea
+                  name="description"
+                  rows={4}
+                  value={postForm.description}
+                  onChange={handlePostChange}
+                  style={inputStyle}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label style={labelStyle}>Target Role</label>
                   <select
@@ -664,7 +606,6 @@ export default function Events() {
                     <option value="Faculty">Faculty</option>
                   </select>
                 </div>
-
                 <div>
                   <label style={labelStyle}>Target Department</label>
                   <select
@@ -674,7 +615,7 @@ export default function Events() {
                     style={inputStyle}
                   >
                     <option value="">All Departments</option>
-                    {DEPARTMENTS.map(d => (
+                    {DEPARTMENTS.map((d) => (
                       <option key={d.code} value={d.code}>
                         {d.code}
                       </option>
@@ -683,37 +624,35 @@ export default function Events() {
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
+              <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label style={labelStyle}>Target Batch/Year</label>
+                  <label style={labelStyle}>Batch</label>
                   <input
                     type="number"
                     name="target_year"
-                    placeholder="e.g. 2028"
+                    placeholder="2028"
                     value={postForm.target_year}
                     onChange={handlePostChange}
                     style={inputStyle}
                   />
                 </div>
-
                 <div>
-                  <label style={labelStyle}>Target City</label>
+                  <label style={labelStyle}>City</label>
                   <input
                     type="text"
                     name="target_location"
-                    placeholder="e.g. Pune"
+                    placeholder="Pune"
                     value={postForm.target_location}
                     onChange={handlePostChange}
                     style={inputStyle}
                   />
                 </div>
-
                 <div>
-                  <label style={labelStyle}>Target Job Field</label>
+                  <label style={labelStyle}>Field</label>
                   <input
                     type="text"
                     name="target_job_field"
-                    placeholder="e.g. IT"
+                    placeholder="IT"
                     value={postForm.target_job_field}
                     onChange={handlePostChange}
                     style={inputStyle}
@@ -721,37 +660,18 @@ export default function Events() {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
+              <div className="flex gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  style={{
-                    padding: '8px 14px',
-                    borderRadius: '4px',
-                    border: '1px solid #cbd1dc',
-                    backgroundColor: '#ffffff',
-                    color: '#475569',
-                    fontSize: '12px',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                  }}
+                  className="flex-1 min-h-[44px] rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-bold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  style={{
-                    padding: '8px 16px',
-                    borderRadius: '4px',
-                    border: 'none',
-                    backgroundColor: '#202f68',
-                    color: '#ffffff',
-                    fontSize: '12px',
-                    fontWeight: '700',
-                    cursor: submitting ? 'not-allowed' : 'pointer',
-                    opacity: submitting ? 0.65 : 1,
-                  }}
+                  className="flex-1 min-h-[44px] rounded-lg bg-[#202f68] text-white text-xs font-bold disabled:opacity-60"
                 >
                   {submitting ? 'Posting...' : 'Publish'}
                 </button>
