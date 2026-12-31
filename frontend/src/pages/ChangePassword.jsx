@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api';
+import ProfileCompletion from '../components/ProfileCompletion';
 
 const PASSWORD_REGEX =
   /^(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
@@ -575,7 +576,7 @@ export default function ChangePassword() {
             </div>
           </div>
         </div>
-
+       {step === 2 && <ProfileCompletion profile={profile} />}
         {/* ERROR MESSAGE */}
         {error && (
           <div className="ap-error" role="alert">
