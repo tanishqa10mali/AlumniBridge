@@ -117,6 +117,12 @@ const transporter = nodemailer.createTransport({
     },
 });
 
+app.use('/api/verification', require('./routes/verification')(transporter));
+
+app.get('/', (req, res) => {
+    res.send('Alumni Platform API is running');
+});
+
 app.get('/', (req, res) => {
     res.send('Alumni Platform API is running');
 });
@@ -549,13 +555,21 @@ app.put('/api/admin/update-profile', authenticateToken, async (req, res) => {
 app.post('/api/auth/login', async (req, res) => {
     const { username, password, role } = req.body;
     try {
-        if (role === 'Alumni') {
+if (role === 'Alumni') {
             const user = await AlumniUser.findOne({ username: String(username).includes('@') ? String(username).trim().toLowerCase() : String(username) }).lean();
             if (!user || !(await bcrypt.compare(password, user.password_hash))) {
                 return res.status(401).json({ error: 'Invalid username or password.' });
             }
             const id = String(user._id);
             const token = jwt.sign({ id, role: 'Alumni', email: user.email }, process.env.JWT_SECRET, { expiresIn: '24h' });
+
+            transporter.sendMail({
+                from: process.env.EMAIL_USER,
+                to: user.email,
+                subject: 'Security Alert: New Login to AlumniBridge',
+                text: `Hello ${user.full_name},\n\nYou just logged in to the AlumniBridge portal on ${new Date().toLocaleString()}.\n\nIf this wasn't you, please change your password immediately.`,
+            }).catch(err => console.error('Login alert email error:', err));
+
             return res.status(200).json({
                 message: 'Login successful!',
                 token,
