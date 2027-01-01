@@ -19,15 +19,8 @@ try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
 db = db || seed();
 const save = (result) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* storage full */ } return result ?? { ok: true }; };
 const h = (method, path, handler) => ({ method, path, handler });
-const post = (id) => db.posts.find((p) => p.id === id);
 
 export const handlers = [
-  h('GET', '/posts', () => db.posts),
-  h('POST', '/posts', ({ body, user }) => { db.posts.unshift({ ...body, id: `p${Date.now()}`, author: user?.name || user?.username || 'You', department: user?.department, likes: 0, liked: false, reposts: 0, comments: [] }); return save(); }),
-  h('POST', '/posts/:id/like', ({ params }) => { const p = post(params.id); p.liked = !p.liked; p.likes += p.liked ? 1 : -1; return save(p); }),
-  h('POST', '/posts/:id/repost', ({ params }) => { const p = post(params.id); p.reposts += 1; return save(p); }),
-  h('POST', '/posts/:id/comments', ({ params, body, user }) => { const p = post(params.id); p.comments.push({ author: user?.name || user?.username || 'You', text: body.text }); return save(p); }),
-  h('DELETE', '/posts/:id', ({ params }) => { db.posts = db.posts.filter((p) => p.id !== params.id); return save(); }),
   h('GET', '/people', () => db.people),
   h('GET', '/mentor-requests', () => db.mentorRequests),
   h('POST', '/mentor-requests', ({ body }) => { db.mentorRequests.push(body.id); return save(); }),
