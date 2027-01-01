@@ -82,7 +82,7 @@ const ITEMS = {
 const CONFIG = {
   member: {
     tabs: ['dashboard', 'feed', 'create', 'messages', 'profile'],
-    menu: ['dashboard', 'feed', 'search', 'mentors', 'updates', 'events', 'directory', 'messages', 'notifications', 'profile', 'settings'],
+    menu: ['dashboard', 'feed', 'search', 'mentors', 'updates', 'events', 'messages', 'notifications', 'profile', 'settings'],
   },
   deptAdmin: {
     tabs: ['dashboard', 'requests', 'create', 'messages', 'adminHub'],
