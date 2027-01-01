@@ -78,7 +78,7 @@ const authenticateToken = (req, res, next) => {
         next();
     });
 };
-
+require('./messageRoute')(app, authenticateToken);
 app.post('/api/ai/post-assistant/draft', authenticateToken, async (req, res) => {
     try {
         const result = await runPostAssistant({

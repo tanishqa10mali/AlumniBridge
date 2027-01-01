@@ -96,7 +96,12 @@ const messageSchema = new mongoose.Schema(
     {
         sender_email: { type: String, required: true, lowercase: true, trim: true, index: true },
         receiver_email: { type: String, required: true, lowercase: true, trim: true, index: true },
-        message_text: { type: String, required: true },
+                message_text: { type: String, default: '' },
+        attachment: {
+            stored_name: String,
+            original_name: String,
+            mime_type: String,
+        },
         is_read: { type: Boolean, default: false },
     },
     { timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } }
