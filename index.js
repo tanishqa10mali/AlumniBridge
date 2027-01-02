@@ -1270,6 +1270,22 @@ app.put('/api/faculty/update-profile', authenticateToken, async (req, res) => {
     }
 });
 
+
+app.get('/api/alumni/new-this-week', async (req, res) => {
+    try {
+        const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+        const rows = await AlumniUser.find({ is_active: true, created_at: { $gte: weekAgo } })
+            .select('full_name department batch_year -_id')
+            .sort({ created_at: -1 })
+            .limit(10)
+            .lean();
+        res.json(rows);
+    } catch (error) {
+        console.error('New Alumni Error:', error);
+        res.status(500).json({ error: 'Could not load new alumni.' });
+    }
+});
+
 // ==========================================
 //        HOMEPAGE STATISTICS ROUTE
 // ==========================================
