@@ -1,3 +1,4 @@
+const searchAgentRoutes = require('./agents/searchAgent/routes');
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
@@ -66,6 +67,7 @@ app.use(cors());
 app.use(express.json({ limit: '6mb' }));
 app.use(express.urlencoded({ extended: true, limit: '6mb' }));
 app.use(express.static('public'));
+app.use('/api/search', searchAgentRoutes);
 
 const authenticateToken = (req, res, next) => {
     const authHeader = req.headers['authorization'];
@@ -79,9 +81,13 @@ const authenticateToken = (req, res, next) => {
     });
 };
 
+require('./messageRoute')(app, authenticateToken);
+require('./resumeRoute')(app, authenticateToken);
+
 app.use('/api/birthday', require('./routes/birthday').router(authenticateToken));
 app.use('/api/notifications', require('./routes/notifications')(authenticateToken));
-app.use('/api/posts', require('./routes/posts')(authenticateToken));
+app.use('/api/posts', require('./routes/posts')(authenticateToken));;
+
 
 app.post('/api/ai/post-assistant/draft', authenticateToken, async (req, res) => {
     try {

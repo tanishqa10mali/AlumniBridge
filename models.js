@@ -25,6 +25,9 @@ const alumniUserSchema = new mongoose.Schema(
         job_field: { type: String, default: null },
         experience_years: { type: Number, default: null },
         expertise: { type: String, default: null },
+        skills: { type: String, default: null },
+        interests: { type: String, default: null },
+        mentor_opt_in: { type: Boolean, default: false },
         location: { type: String, default: null },
         linkedin_url: { type: String, default: null },
         phone_number: { type: String, default: null },
@@ -93,7 +96,12 @@ const messageSchema = new mongoose.Schema(
     {
         sender_email: { type: String, required: true, lowercase: true, trim: true, index: true },
         receiver_email: { type: String, required: true, lowercase: true, trim: true, index: true },
-        message_text: { type: String, required: true },
+                message_text: { type: String, default: '' },
+        attachment: {
+            stored_name: String,
+            original_name: String,
+            mime_type: String,
+        },
         is_read: { type: Boolean, default: false },
     },
     { timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } }
