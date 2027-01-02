@@ -1,3 +1,4 @@
+const searchAgentRoutes = require('./agents/searchAgent/routes');
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
@@ -66,6 +67,7 @@ app.use(cors());
 app.use(express.json({ limit: '6mb' }));
 app.use(express.urlencoded({ extended: true, limit: '6mb' }));
 app.use(express.static('public'));
+app.use('/api/search', searchAgentRoutes);
 
 const authenticateToken = (req, res, next) => {
     const authHeader = req.headers['authorization'];
@@ -78,7 +80,15 @@ const authenticateToken = (req, res, next) => {
         next();
     });
 };
+
 require('./messageRoute')(app, authenticateToken);
+require('./resumeRoute')(app, authenticateToken);
+
+app.use('/api/birthday', require('./routes/birthday').router(authenticateToken));
+app.use('/api/notifications', require('./routes/notifications')(authenticateToken));
+app.use('/api/posts', require('./routes/posts')(authenticateToken));;
+
+
 app.post('/api/ai/post-assistant/draft', authenticateToken, async (req, res) => {
     try {
         const result = await runPostAssistant({
@@ -174,10 +184,8 @@ app.post('/api/admin/approve-alumni/:request_id', authenticateToken, async (req,
         const requestData = await PendingAlumniRequest.findById(request_id).lean();
         if (!requestData) return res.status(404).json({ error: 'Pending request not found.' });
 
-        const firstName = requestData.full_name.split(' ')[0].toLowerCase();
-        const generatedUsername = `${firstName}${requestData.batch_year}`;
-        const tempPassword = Math.random().toString(36).slice(-5) + 'A1!';
-        const hashedPassword = await bcrypt.hash(tempPassword, 10);
+        const generatedUsername = requestData.email.trim().toLowerCase();
+        const hashedPassword = await bcrypt.hash(generatedUsername, 10);
 
         await AlumniUser.create({
             full_name: requestData.full_name,
@@ -186,7 +194,7 @@ app.post('/api/admin/approve-alumni/:request_id', authenticateToken, async (req,
             department: requestData.department,
             username: generatedUsername,
             password_hash: hashedPassword,
-            is_first_login: true,
+            is_first_login: false,
         });
 
         await PendingAlumniRequest.findByIdAndDelete(request_id);
@@ -196,7 +204,7 @@ app.post('/api/admin/approve-alumni/:request_id', authenticateToken, async (req,
                 from: process.env.EMAIL_USER,
                 to: requestData.email,
                 subject: 'Welcome to AlumniBridge - Your Login Credentials',
-                text: `Hello ${requestData.full_name},\n\nYour alumni registration has been approved by the Admin!\n\nUsername: ${generatedUsername}\nTemporary Password: ${tempPassword}\n\nPlease log in and change your password and update your profile on your first login.`,
+                text: `Hello ${requestData.full_name},\n\nYour alumni registration has been approved by the Admin!\n\nUsername: ${generatedUsername}\nPassword: ${generatedUsername}\n\nType both in lowercase. Please log in and update your profile. You can change your password on the Profile page.`,
             },
             (error) => {
                 if (error) {
@@ -548,16 +556,16 @@ app.post('/api/auth/login', async (req, res) => {
     const { username, password, role } = req.body;
     try {
         if (role === 'Alumni') {
-            const user = await AlumniUser.findOne({ username }).lean();
+            const user = await AlumniUser.findOne({ username: String(username).includes('@') ? String(username).trim().toLowerCase() : String(username) }).lean();
             if (!user || !(await bcrypt.compare(password, user.password_hash))) {
                 return res.status(401).json({ error: 'Invalid username or password.' });
             }
             const id = String(user._id);
             const token = jwt.sign({ id, role: 'Alumni', email: user.email }, process.env.JWT_SECRET, { expiresIn: '24h' });
             return res.status(200).json({
-                message: user.is_first_login ? 'First login detected. Mandatory password change required.' : 'Login successful!',
+                message: 'Login successful!',
                 token,
-                isFirstLogin: Boolean(user.is_first_login),
+                isFirstLogin: false,
                 user: { id, username: user.username, name: user.full_name, email: user.email, role: 'Alumni' },
             });
         }
@@ -621,27 +629,6 @@ app.post('/api/auth/login', async (req, res) => {
     }
 });
 
-app.post('/api/auth/change-password', async (req, res) => {
-    const { username, newPassword } = req.body;
-    const passwordRegex = /^(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
-    if (!passwordRegex.test(newPassword)) {
-        return res.status(400).json({
-            error: 'Password must be at least 8 characters long, contain 1 uppercase letter, 1 number, and 1 special character.',
-        });
-    }
-    try {
-        const hashedPassword = await bcrypt.hash(newPassword, 10);
-        const updated = await AlumniUser.findOneAndUpdate(
-            { username },
-            { password_hash: hashedPassword, is_first_login: false }
-        );
-        if (!updated) return res.status(404).json({ error: 'User not found.' });
-        res.status(200).json({ message: 'Password updated successfully! Please proceed to complete your profile.' });
-    } catch (error) {
-        console.error('Password Change Error:', error);
-        res.status(500).json({ error: 'Internal server error while updating password.' });
-    }
-});
 
 app.put('/api/alumni/update-profile', async (req, res) => {
     const {
@@ -955,7 +942,11 @@ app.post('/api/events', authenticateToken, async (req, res) => {
     const postedByRole = isAdmin ? 'Admin' : isAlumni ? 'Alumni' : req.user.role;
 
     try {
+        const Poster = { Student: StudentUser, Faculty: FacultyUser }[req.user.role];
+        const poster = Poster ? await Poster.findById(req.user.id).select('full_name').lean() : null;
+
         await Event.create({
+            posted_by_name: poster?.full_name || null,
             title,
             description: description || null,
             event_date,
@@ -1018,7 +1009,7 @@ app.get('/api/events', authenticateToken, async (req, res) => {
                 target_year: ev.target_year,
                 target_location: ev.target_location,
                 target_job_field: ev.target_job_field,
-                posted_by_name: (al && al.full_name) || (ad && (ad.full_name || ad.admin_username)) || 'Former member',
+                posted_by_name: (al && al.full_name) || (ad && (ad.full_name || ad.admin_username)) || ev.posted_by_name || 'Former member',
                 poster_email: (al && al.email) || (ad && ad.email) || null,
                 poster_company: al ? al.current_company : null,
                 poster_job_title: al ? al.job_title : null,

@@ -151,35 +151,33 @@ function buildSectionPrompt({ actor, roleConfig, postType, title, eventDate, loc
 }
 
 async function generateWithGemini({ prompt, image }) {
-    const apiKey = process.env.GEMINI_API_KEY;
+    // Uses Groq. The old function name is kept so the rest of the file does not change.
+    const apiKey = (process.env.GROQ_API_KEY || '').trim();
     if (!apiKey) return null;
 
-    const model = process.env.POST_ASSISTANT_MODEL || 'gemini-2.5-flash';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-    const parts = [{ text: prompt }];
+    const content = [{ type: 'text', text: prompt }];
     if (image) {
-        parts.push({
-            inline_data: {
-                mime_type: image.mimeType,
-                data: image.data,
-            },
-        });
+        content.push({ type: 'image_url', image_url: { url: `data:${image.mimeType};base64,${image.data}` } });
     }
 
-    const res = await fetch(url, {
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts }] }),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({
+            model: process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b',
+            messages: [{ role: 'user', content }],
+        }),
     });
 
     if (!res.ok) {
-        throw new Error(`Gemini request failed with status ${res.status}`);
+        const body = await res.json().catch(() => null);
+        throw new Error(`Groq request failed with status ${res.status}: ${body?.error?.message || 'no details'}`);
     }
 
     const json = await res.json();
-    const outParts = json?.candidates?.[0]?.content?.parts || [];
-    return outParts.map(p => p.text || '').join('').trim() || null;
+    const text = json?.choices?.[0]?.message?.content || '';
+    // Some models include their reasoning; keep only the answer
+    return text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim() || null;
 }
 
 function buildFallbackCaption({ postType, title, eventDate, location, applyLink, notes, hasImage }) {
@@ -245,6 +243,30 @@ async function runPostAssistant({ actor, input }) {
     }
 
     const notes = sanitizeDraftText(input?.notes || '');
+    if (input?.caption_only) {
+        let caption = notes || 'Sharing a moment with the AlumniBridge community.\n#AlumniBridge #RIT';
+        let provider = 'template-fallback';
+        const reasons = ['Sample caption. Please edit it before posting.'];
+        if (process.env.GROQ_API_KEY) {
+            try {
+                const prompt = `You write captions for a college alumni network. The person posting is a ${actor?.role || 'member'}. Write in first person, as that person. First read the photo carefully, including printed and handwritten text, and use specific details such as event, institute and date. For certificates, claim a prize only if it is clearly marked; otherwise say "took part in". Do not guess unclear facts. Trust the user's notes over the photo. 2 to 4 sentences, at most 2 emojis, then 3 to 4 hashtags. Return only the caption. Notes: ${notes || '(none)'}`;
+                const text = await generateWithGemini({ prompt, image });
+                if (text) {
+                    caption = sanitizeDraftText(text);
+                    provider = 'groq';
+                    reasons[0] = 'AI caption. Please edit it before posting.';
+                }
+            } catch (err) {
+                reasons.push(`AI unavailable (${err.message}).`);
+            }
+        }
+        return createAgentResult({
+            data: { draft: { description: caption } },
+            reasons,
+            auditMeta: { latencyMs: Date.now() - startedAt, provider, usedImage: Boolean(image) },
+        });
+    }
+
     if (!notes && !image && !input?.title) {
         return createAgentResult({
             status: 'blocked',
@@ -279,7 +301,7 @@ async function runPostAssistant({ actor, input }) {
     });
     let provider = 'template-fallback';
 
-    if (input?.use_ai !== false && process.env.GEMINI_API_KEY) {
+    if (input?.use_ai !== false && process.env.GROQ_API_KEY) {
         try {
             const prompt = buildSectionPrompt({
                 actor,
@@ -294,8 +316,8 @@ async function runPostAssistant({ actor, input }) {
             const aiText = await generateWithGemini({ prompt, image });
             if (aiText) {
                 description = sanitizeDraftText(aiText);
-                provider = process.env.POST_ASSISTANT_MODEL || 'gemini-2.5-flash';
-                reasons.push(image ? 'Generated from image + notes via Gemini.' : 'Generated from notes via Gemini.');
+                provider = process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b';
+                reasons.push(image ? 'Generated from image + notes via Groq.' : 'Generated from notes via Groq.');
             }
         } catch (err) {
             reasons.push(`Fallback template used (${err.message}).`);

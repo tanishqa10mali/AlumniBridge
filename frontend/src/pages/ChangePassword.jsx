@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api';
+import ProfileCompletion from '../components/ProfileCompletion';
 
 const PASSWORD_REGEX =
   /^(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
@@ -434,7 +435,35 @@ export default function ChangePassword() {
       [e.target.name]: e.target.value,
     });
   };
+  const handleResume = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    setError('');
+    setLoading(true);
 
+    try {
+      const form = new FormData();
+      form.append('resume', file);
+      const { data } = await api.post('/parse-resume', form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+
+      const link = data.linkedin_url ? `https://www.${data.linkedin_url}` : '';
+
+      // Fill only empty boxes, so typed values are not replaced
+      setProfile((p) => ({
+        ...p,
+        phone_number: p.phone_number || data.phone_number,
+        linkedin_url: p.linkedin_url || link,
+        job_title: p.job_title || data.job_title,
+        expertise: p.expertise || data.skills,
+      }));
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not read the resume.');
+    } finally {
+      setLoading(false);
+    }
+  };
   const handleProfileSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -575,7 +604,7 @@ export default function ChangePassword() {
             </div>
           </div>
         </div>
-
+       {step === 2 && <ProfileCompletion profile={profile} />}
         {/* ERROR MESSAGE */}
         {error && (
           <div className="ap-error" role="alert">
@@ -658,6 +687,20 @@ export default function ChangePassword() {
             onSubmit={handleProfileSubmit}
             className="ap-form"
           >
+                        <div className="ap-field">
+              <label className="ap-label" htmlFor="resume">
+                Upload Resume to Auto-fill (PDF, optional)
+              </label>
+              <input
+                id="resume"
+                type="file"
+                accept="application/pdf"
+                onChange={handleResume}
+                disabled={loading}
+                className="ap-input"
+              />
+              <p className="ap-hint">Please check the filled details before saving.</p>
+            </div>
             <div className="ap-profile-grid">
               {profileFields.map((field) => (
                 <div className="ap-field" key={field.name}>

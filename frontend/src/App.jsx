@@ -6,10 +6,9 @@ import { getUser, homePathFor, isLoggedIn } from './lib/session';
 
 // Screens that already exist
 import Login from './pages/Login';
-import ChangePassword from './pages/ChangePassword';
 import Home from './pages/Home';
 import RoleDashboard from './pages/RoleDashboard';
-import AlumniDirectory from './pages/AlumniDirectory';
+import BirthdayCard from './components/BirthdayCard';
 import Events from './pages/Events';
 import Messages from './pages/Messages';
 import Profile from './pages/Profile';
@@ -32,7 +31,7 @@ export default function App() {
       <Routes>
         {/* Outside the app shell */}
         <Route path="/login" element={<Login />} />
-        <Route path="/change-password" element={<ChangePassword />} />
+        <Route path="/change-password" element={<Navigate to="/login" replace />} />
         <Route path="/" element={<RootRedirect />} />
 
         <Route element={<Layout />}>
@@ -41,10 +40,10 @@ export default function App() {
           {/* Any logged-in user */}
           <Route element={<ProtectedRoute />}>
             <Route path="/dashboard" element={<RoleDashboard />} />
-            <Route path="/profile" element={<Profile />} />
+            <Route path="/profile" element={<><Profile /><BirthdayCard /></>} />
             <Route path="/messages" element={<Messages />} />
             <Route path="/events" element={<Events />} />
-            <Route path="/directory" element={<AlumniDirectory />} />
+            <Route path="/directory" element={<Navigate to="/search" replace />} />
 
             <Route path="/feed" element={<Feed />} />
             <Route path="/create" element={<CreatePost />} />
@@ -73,7 +72,7 @@ export default function App() {
         </Route>
 
         {/* Old addresses keep working */}
-        <Route path="/alumni-directory" element={<Navigate to="/directory" replace />} />
+        <Route path="/alumni-directory" element={<Navigate to="/search" replace />} />
         <Route path="/requests" element={<Navigate to="/admin/requests" replace />} />
         <Route path="/admin-requests" element={<Navigate to="/admin/requests" replace />} />
         <Route path="/admin-dashboard" element={<Navigate to="/admin/users" replace />} />

@@ -1,15 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import api from '../api';
-import { Button, ButtonLink, Card, Chip, EmptyState, Input, PageContainer, PageHeader, Stars } from '../components/ui';
-import { PostCard, useData } from './Community';
+import { Button, ButtonLink, Card, Chip, EmptyState, Input, PageContainer, PageHeader } from '../components/ui';
+import { useData } from './Community';
 
-const has = (obj, q) => JSON.stringify(obj).toLowerCase().includes(q.trim().toLowerCase());
 const Person = ({ p, children }) => (
   <Card className="mb-3">
-    <Link to={`/people/${p.id}`} className="font-semibold text-brand-dark">{p.name}</Link>
-    <p className="text-sm text-muted">{p.headline}, {p.department} {p.batch}, {p.location}</p>
-    <Stars value={p.rating} />
+    <p className="font-semibold text-brand-dark">{p.name}</p>
+    <p className="text-sm text-muted">{[p.jobRole, p.company, p.department, p.batch && `Batch ${p.batch}`, p.location].filter(Boolean).join(' | ')}</p>
+    {p.similarity != null && <p className="mt-1 text-xs text-muted">Match score: {Math.round(p.similarity * 100)}%</p>}
     {children}
   </Card>
 );
@@ -18,16 +17,58 @@ export function Search() {
   const [params, setParams] = useSearchParams();
   const q = params.get('q') || '';
   const [tab, setTab] = useState('People');
-  const [people] = useData('/people');
-  const [posts, reload] = useData('/posts');
-  const found = ((tab === 'People' ? people : posts) || []).filter((x) => has(x, q));
+  const [results, setResults] = useState({ alumni: [], posts: [] });
+  const [suggestions, setSuggestions] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!q.trim()) {
+      setResults({ alumni: [], posts: [] });
+      setSuggestions([]);
+      setError('');
+      return undefined;
+    }
+    let active = true;
+    const timer = setTimeout(() => {
+      api.get('/search/suggestions', { params: { q } })
+        .then(({ data }) => { if (active) setSuggestions(data.suggestions || []); })
+        .catch(() => { if (active) setSuggestions([]); });
+      setLoading(true);
+      setError('');
+      api.get('/search', { params: { q } })
+        .then(({ data }) => { if (active) setResults({ alumni: data.alumni || [], posts: data.posts || [] }); })
+        .catch(() => { if (active) setError('Search could not connect. Check that the backend is running and try again.'); })
+        .finally(() => { if (active) setLoading(false); });
+    }, 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [q]);
+
+  const found = tab === 'People' ? results.alumni : results.posts;
   return (
     <PageContainer>
       <PageHeader title="Search" />
       <Input aria-label="Search" placeholder="Name, skill, department, batch or city" value={q} onChange={(e) => setParams({ q: e.target.value }, { replace: true })} />
+      {suggestions.length > 0 && (
+        <div className="mt-1 flex flex-wrap gap-2" aria-label="Search suggestions">
+          {suggestions.map((suggestion, index) => (
+            <Chip key={`${suggestion}-${index}`} onClick={() => setParams({ q: suggestion }, { replace: true })}>{suggestion}</Chip>
+          ))}
+        </div>
+      )}
       <div className="my-3 flex gap-2">{['People', 'Posts'].map((t) => <Chip key={t} selected={t === tab} onClick={() => setTab(t)}>{t}</Chip>)}</div>
-      {!found.length && <EmptyState title="No matches">Try a different word.</EmptyState>}
-      {found.map((x) => (tab === 'People' ? <Person key={x.id} p={x} /> : <PostCard key={x.id} p={x} reload={reload} />))}
+      {loading && <p className="py-4 text-sm text-muted">Searching...</p>}
+      {error && <p role="alert" className="py-4 text-sm text-danger">{error}</p>}
+      {!loading && !error && q.trim() && !found.length && <EmptyState title="No matches">Try a different word.</EmptyState>}
+      {tab === 'People' && found.map((person) => <Person key={person.id} p={person} />)}
+      {tab === 'Posts' && found.map((post) => (
+        <Card key={post.id} className="mb-3">
+          <p className="font-semibold text-brand-dark">{post.caption}</p>
+          {post.description && <p className="my-2 whitespace-pre-line text-sm">{post.description}</p>}
+          <p className="text-sm text-muted">{[post.eventType, post.eventDate, post.location].filter(Boolean).join(' | ')}</p>
+          {post.similarity != null && <p className="mt-1 text-xs text-muted">Match score: {Math.round(post.similarity * 100)}%</p>}
+        </Card>
+      ))}
     </PageContainer>
   );
 }
