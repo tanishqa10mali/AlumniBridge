@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import api from '../api';
+import NewAlumni from '../components/NewAlumni';
 
 export default function Home() {
   const [stats, setStats] = React.useState(null);
@@ -169,6 +170,8 @@ export default function Home() {
       </section>
 
       <div className="max-w-2xl mx-auto px-3 pt-3 space-y-3">
+
+         <NewAlumni />
         {/* Weekly Updates Agent Card Slot */}
         <section className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
           <div className="flex items-center justify-between gap-2">
