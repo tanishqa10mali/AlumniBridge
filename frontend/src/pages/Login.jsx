@@ -645,17 +645,6 @@ export default function Login() {
               )}
             </button>
 
-            {!isRegistering && (
-              <div className="login-forgot-row">
-                <button
-                  type="button"
-                  onClick={() => navigate('/change-password')}
-                  className="login-forgot"
-                >
-                  Forgot your password?
-                </button>
-              </div>
-            )}
           </form>
         </section>
 

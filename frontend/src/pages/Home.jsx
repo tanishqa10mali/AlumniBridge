@@ -138,10 +138,10 @@ export default function Home() {
             ) : (
               <>
                 <Link
-                  to="/alumni-directory"
+                  to="/search"
                   className="flex-1 min-h-[44px] px-4 rounded-lg bg-[#f5c400] text-[#17245f] text-xs font-extrabold inline-flex items-center justify-center"
                 >
-                  Directory →
+                  Search →
                 </Link>
                 <Link
                   to="/mentors"
@@ -196,11 +196,11 @@ export default function Home() {
         {/* Quick Feature Cards */}
         <section className="grid grid-cols-1 gap-3">
           <Link
-            to={user ? '/alumni-directory' : '/login'}
+            to={user ? '/search' : '/login'}
             className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-sm"
           >
             <div>
-              <h3 className="m-0 text-sm font-bold text-[#17245f]">🔍 Alumni Directory &amp; Search</h3>
+              <h3 className="m-0 text-sm font-bold text-[#17245f]">🔍 Alumni Search</h3>
               <p className="mt-0.5 mb-0 text-xs text-slate-500">Filter by department, batch, city, and company.</p>
             </div>
             <span className="text-sm font-bold text-[#202e68]">→</span>
