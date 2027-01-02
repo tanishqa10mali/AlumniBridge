@@ -80,11 +80,14 @@ const authenticateToken = (req, res, next) => {
         next();
     });
 };
-require("./resumeRoute")(app, authenticateToken);
+
+require('./messageRoute')(app, authenticateToken);
+require('./resumeRoute')(app, authenticateToken);
 
 app.use('/api/birthday', require('./routes/birthday').router(authenticateToken));
 app.use('/api/notifications', require('./routes/notifications')(authenticateToken));
-app.use('/api/posts', require('./routes/posts')(authenticateToken));
+app.use('/api/posts', require('./routes/posts')(authenticateToken));;
+
 
 app.post('/api/ai/post-assistant/draft', authenticateToken, async (req, res) => {
     try {
